@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>Custom_DocAI_EB_Parse</members>
+        <members>Custom_DocAI_Waste_Parse</members>
+        <members>Custom_DocAI_Water_Parse</members>
+        <members>Custom_DocAI_Parser_Utils</members>
+        <name>ApexClass</name>
+    </types>
+    <types>
+        <members>Custom_DocAI_EnergyBill</members>
+        <members>Document_AI_Parse_Water_Bills</members>
+        <name>Flow</name>
+    </types>
+    <types>
+        <members>Custom_DocAI_EnergyBill__c-Custom DocAi EnergyBill Layout</members>
+        <name>Layout</name>
+    </types>
+    <types>
+        <members>Custom_DocAI_EnergyBill__c</members>
+        <name>CustomObject</name>
+    </types>
+    <types>
+        <members>Custom_DocAI_EnergyBill__c.Is_Green_Tariff__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Invoice_Date__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Provider_Name__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Billing_Period__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Power_Factor__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Peak_Demand_kW__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Electricity_Consumption_kWh__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Total_Energy_Charges__c</members>
+        <members>Custom_DocAI_EnergyBill__c.Account_Number__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Custom_DocAI_EB_Access</members>
+        <name>PermissionSet</name>
+    </types>
+    <version>65.0</version>
+</Package>

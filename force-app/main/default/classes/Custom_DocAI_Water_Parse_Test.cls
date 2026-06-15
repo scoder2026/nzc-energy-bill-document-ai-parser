@@ -1,0 +1,151 @@
+@IsTest
+private class Custom_DocAI_Water_Parse_Test {
+    @IsTest
+    static void testExtractDataMapFromListAndMapWrappers() {
+        Map<String, Object> waterDocMap = buildWaterDocMap();
+        String embeddedJson = JSON.serialize(waterDocMap);
+
+        List<Object> wrappedListPayload = new List<Object>{
+            new Map<String, Object>{ 'data' => embeddedJson }
+        };
+        Map<String, Object> wrappedMapPayload = new Map<String, Object>{ 'data' => waterDocMap };
+
+        Map<String, Object> extractedFromList = Custom_DocAI_Water_Parse.extractDataMap(JSON.serialize(wrappedListPayload));
+        Map<String, Object> extractedFromMap = Custom_DocAI_Water_Parse.extractDataMap(JSON.serialize(wrappedMapPayload));
+
+        System.assertEquals(
+            'Ground Water - Renewable',
+            Custom_DocAI_Water_Parse.getStringValue(extractedFromList, 'Activity Source Type')
+        );
+        System.assertEquals(
+            'MELBOURNE WATER',
+            Custom_DocAI_Water_Parse.getStringValue(extractedFromMap, 'Water Supplier')
+        );
+    }
+
+    @IsTest
+    static void testTypeParsersAndNullNormalization() {
+        Map<String, Object> waterDocMap = buildWaterDocMap();
+
+        System.assertEquals(
+            Decimal.valueOf('3100'),
+            Custom_DocAI_Water_Parse.getNumberValue(waterDocMap, 'Water Quantity')
+        );
+        System.assertEquals(
+            Date.newInstance(2026, 5, 1),
+            Custom_DocAI_Water_Parse.getDateValue(waterDocMap, 'Water Record Start Date')
+        );
+        System.assertEquals(
+            Date.newInstance(2026, 5, 31),
+            Custom_DocAI_Water_Parse.getDateValue(waterDocMap, 'Water Record End Date')
+        );
+        System.assertEquals(
+            null,
+            Custom_DocAI_Water_Parse.getStringValue(waterDocMap, 'Treatment Type'),
+            'literal \"null\" should normalize to null'
+        );
+    }
+
+    @IsTest
+    static void testExecuteReturnsResultSafelyWhenObjectMissing() {
+        List<Object> wrappedListPayload = new List<Object>{
+            new Map<String, Object>{ 'data' => JSON.serialize(buildWaterDocMap()) }
+        };
+
+        Custom_DocAI_Water_Parse.Requests req = new Custom_DocAI_Water_Parse.Requests();
+        req.inputJsonString = JSON.serialize(wrappedListPayload);
+
+        Test.startTest();
+        List<Custom_DocAI_Water_Parse.Results> results = Custom_DocAI_Water_Parse.execute(
+            new List<Custom_DocAI_Water_Parse.Requests>{ req }
+        );
+        Test.stopTest();
+
+        System.assertEquals(1, results.size());
+
+        Schema.SObjectType waterType = Schema.getGlobalDescribe().get('StnryAssetWaterActvty');
+        if (waterType == null) {
+            System.assertEquals(null, results[0].parentRecord);
+        } else {
+            System.assertNotEquals(null, results[0].parentRecord);
+            Object quantityValue = results[0].parentRecord.get('Quantity');
+            System.assertEquals(Decimal.valueOf('3100'), (Decimal) quantityValue);
+        }
+    }
+
+    @IsTest
+    static void testSupplierNormalizationAndLikeEscapingHelpers() {
+        System.assertEquals(
+            'melbourne water',
+            Custom_DocAI_Water_Parse.normalizeSupplierName('  MELBOURNE   WATER  ')
+        );
+        System.assertEquals(
+            'm and water co',
+            Custom_DocAI_Water_Parse.normalizeSupplierName('M & Water Co.')
+        );
+        System.assertEquals(
+            'ACME\\%\\_Water',
+            Custom_DocAI_Water_Parse.escapeSoqlLikeValue('ACME%_Water')
+        );
+    }
+
+    @IsTest
+    static void testSupplierCandidateScoringAndSelection() {
+        SObject neutral = Schema.getGlobalDescribe().get('Supplier').newSObject();
+        neutral.put('Name', 'Melbourne Water Neutral');
+        neutral.put('Focus__c', 'standard');
+
+        SObject preferredActive = Schema.getGlobalDescribe().get('Supplier').newSObject();
+        preferredActive.put('Name', 'Melbourne Water Preferred');
+        preferredActive.put('Stage_Status__c', 'Active');
+        preferredActive.put('CompanyRelationshipType', 'Preferred');
+
+        Integer neutralScore = Custom_DocAI_Water_Parse.scoreSupplierCandidate(neutral);
+        Integer preferredScore = Custom_DocAI_Water_Parse.scoreSupplierCandidate(preferredActive);
+        System.assert(preferredScore > neutralScore, 'preferred+active candidate should score higher');
+
+        SObject selected = Custom_DocAI_Water_Parse.selectBestSupplierCandidate(
+            new List<SObject>{ neutral, preferredActive }
+        );
+        System.assertEquals('Melbourne Water Preferred', (String) selected.get('Name'));
+    }
+
+    @IsTest
+    static void testUnmatchedWaterPicklistValuesDoNotPopulateInvalidValues() {
+        Map<String, Object> waterDocMap = buildWaterDocMap();
+        waterDocMap.put('Water Activity Type', new Map<String, Object>{ 'type' => 'string', 'value' => 'UnknownActivityTypeX' });
+        waterDocMap.put('Water Unit', new Map<String, Object>{ 'type' => 'string', 'value' => 'UnknownUnitY' });
+        waterDocMap.put('Activity Source Type', new Map<String, Object>{ 'type' => 'string', 'value' => 'UnknownSourceZ' });
+
+        List<Object> wrappedListPayload = new List<Object>{
+            new Map<String, Object>{ 'data' => JSON.serialize(waterDocMap) }
+        };
+
+        Custom_DocAI_Water_Parse.Requests req = new Custom_DocAI_Water_Parse.Requests();
+        req.inputJsonString = JSON.serialize(wrappedListPayload);
+
+        List<Custom_DocAI_Water_Parse.Results> results = Custom_DocAI_Water_Parse.execute(
+            new List<Custom_DocAI_Water_Parse.Requests>{ req }
+        );
+
+        System.assertEquals(1, results.size());
+        if (results[0].parentRecord != null) {
+            System.assertEquals(null, results[0].parentRecord.get('ActivitySourceType'));
+            System.assertEquals(null, results[0].parentRecord.get('ActivityType'));
+            System.assertEquals(null, results[0].parentRecord.get('QuantityUnit'));
+        }
+    }
+
+    private static Map<String, Object> buildWaterDocMap() {
+        return new Map<String, Object>{
+            'Activity Source Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Ground Water - Renewable' },
+            'Water Quantity' => new Map<String, Object>{ 'type' => 'number', 'value' => 3100 },
+            'Water Record Start Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'May 01, 2026' },
+            'Water Supplier' => new Map<String, Object>{ 'type' => 'string', 'value' => 'MELBOURNE WATER' },
+            'Water Activity Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Withdrawal' },
+            'Treatment Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'null' },
+            'Water Record End Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'May 31, 2026' },
+            'Water Unit' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Kilolitres' }
+        };
+    }
+}
