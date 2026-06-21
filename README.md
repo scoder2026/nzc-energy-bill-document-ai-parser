@@ -10,6 +10,12 @@ This project contains Salesforce metadata and Apex invocable parsers used to pro
   - Energy bills -> `StnryAssetEnrgyUse`
   - Water bills -> `StnryAssetWaterActvty`
   - Waste bills -> `GeneratedWaste`
+- Waste flow support actions:
+  - `Custom_DocAI_Waste_Review_Summary` (preview + warning summary)
+  - `Custom_DocAI_Waste_Create_Records` (bulk create + file linking)
+- Energy flow support actions:
+  - `Custom_DocAI_Energy_Review_Summary` (preview + warning summary)
+  - `Custom_DocAI_Energy_Create_Records` (bulk create + file linking)
 - Shared parser utility logic:
   - picklist-safe mapping and fallback behavior
   - multilingual token normalization
@@ -25,6 +31,10 @@ This project contains Salesforce metadata and Apex invocable parsers used to pro
 - `force-app/main/default/classes/Custom_DocAI_EB_Parse.cls`
 - `force-app/main/default/classes/Custom_DocAI_Water_Parse.cls`
 - `force-app/main/default/classes/Custom_DocAI_Waste_Parse.cls`
+- `force-app/main/default/classes/Custom_DocAI_Waste_Review_Summary.cls`
+- `force-app/main/default/classes/Custom_DocAI_Waste_Create_Records.cls`
+- `force-app/main/default/classes/Custom_DocAI_Energy_Review_Summary.cls`
+- `force-app/main/default/classes/Custom_DocAI_Energy_Create_Records.cls`
 - `force-app/main/default/classes/Custom_DocAI_Parser_Utils.cls`
 - `force-app/main/default/flows/Document_AI_Parse_Water_Bills.flow-meta.xml`
 - `manifest/package.xml`
@@ -34,15 +44,15 @@ This project contains Salesforce metadata and Apex invocable parsers used to pro
 
 `Document_AI_Parse_Water_Bills` supports bill-type selection and routes to separate processing branches:
 
-- Energy selected -> Energy Document AI extract -> `Custom_DocAI_EB_Parse` -> `StnryAssetEnrgyUse`
+- Energy selected -> Energy Document AI extract -> `Custom_DocAI_Energy_Review_Summary` -> user approval screen -> `Custom_DocAI_Energy_Create_Records` -> `StnryAssetEnrgyUse`
 - Water selected -> Water Document AI extract -> `Custom_DocAI_Water_Parse` -> `StnryAssetWaterActvty`
-- Waste selected -> Waste Document AI extract -> `Custom_DocAI_Waste_Parse` -> `GeneratedWaste`
+- Waste selected -> Waste Document AI extract -> `Custom_DocAI_Waste_Review_Summary` -> user approval screen -> `Custom_DocAI_Waste_Create_Records` -> `GeneratedWaste`
 
 Current configured Document AI schema names in flow:
 
 - Water: `Document_AI_Water_Record_Schema`
 - Energy: `Energy_Bill`
-- Waste: `Waste_Schema`
+- Waste: `Waste_Multiple_Line_Items_2`
 
 ## Parser Behavior Highlights
 
@@ -53,8 +63,13 @@ Current configured Document AI schema names in flow:
   - uses synonym maps
   - applies safe fallback values where required (notably for `GeneratedWaste` required fields)
 - Waste parser hardening:
-  - `IsHazardous` defaults to `false` for stability in current flow design
+  - `IsHazardous` uses parsed value and defaults to `false` if missing
   - fallbacks enforce valid `WasteType`, `DisposedWasteQuantityUnit`, and `DisposalType`
+  - supports multi-line payload extraction via line item arrays
+- Waste create action:
+  - inserts all parsed line items in one invocable call
+  - links uploaded file to each created `GeneratedWaste` via `ContentDocumentLink`
+  - applies generated naming convention `<Year> <Site Name> - <line-item name>`
 - Supplier lookup uses fuzzy matching and tie-break scoring via shared utility.
 
 ## Setup and Deployment
@@ -131,22 +146,23 @@ This section summarizes major functionality added and refined during this implem
 - Retrieved and packaged manually-created flow:
   - `Document_AI_Parse_Water_Bills`
 - Extended flow decision path to support Waste branch in addition to Energy and Water.
-- Added Waste extract + parse + map + create + error handling path.
+- Added Waste extract + review + bulk-create + error handling path.
 - Updated Waste Document AI config reference to:
-  - `Waste_Schema`
+  - `Waste_Multiple_Line_Items_2`
 
 ### Stability Hardening
 
 - Added safe picklist handling to prevent invalid enum write failures.
 - Added required-field fallback strategy for `GeneratedWaste.WasteType`.
-- Added `IsHazardous = false` default strategy for current waste flow path stability.
+- Added date-key fallback handling for waste line item date variants.
+- Added parser writeability hardening for create paths.
 - Added multilingual synonym normalization for waste-related picklist inputs, mapping to canonical English API values.
 
 ### Packaging and Access
 
 - Updated `manifest/package.xml` to include all required parser/runtime dependencies.
 - Updated permission set class access:
-  - `Custom_DocAI_EB_Access` includes Energy, Water, and Waste parser classes.
+  - `Custom_DocAI_EB_Access` includes Energy, Water, and Waste parser/action classes.
 
 ### Validation
 

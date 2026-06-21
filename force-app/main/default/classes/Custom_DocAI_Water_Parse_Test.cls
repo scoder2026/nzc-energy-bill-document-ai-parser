@@ -136,6 +136,41 @@ private class Custom_DocAI_Water_Parse_Test {
         }
     }
 
+    @IsTest
+    static void testParsesMultipleWaterLineItemsFromWrappedArray() {
+        Map<String, Object> line1 = new Map<String, Object>{
+            'Water Record Start Date' => new Map<String, Object>{ 'value' => 'May 01, 2026' },
+            'Water Record End Date' => new Map<String, Object>{ 'value' => 'May 31, 2026' },
+            'Water Quantity' => new Map<String, Object>{ 'value' => 100 },
+            'Water Unit' => new Map<String, Object>{ 'value' => 'Kilolitres' },
+            'Water Activity Type' => new Map<String, Object>{ 'value' => 'Withdrawal' }
+        };
+        Map<String, Object> line2 = new Map<String, Object>{
+            'StartDate' => new Map<String, Object>{ 'value' => 'Jun 01, 2026' },
+            'EndDate' => new Map<String, Object>{ 'value' => 'Jun 30, 2026' },
+            'Water Quantity' => new Map<String, Object>{ 'value' => 220 },
+            'Water Unit' => new Map<String, Object>{ 'value' => 'Kilolitres' },
+            'Water Activity Type' => new Map<String, Object>{ 'value' => 'Consumption' }
+        };
+        Map<String, Object> rootDocMap = new Map<String, Object>{
+            'Line Items' => new Map<String, Object>{
+                'type' => 'array',
+                'value' => new List<Object>{
+                    new Map<String, Object>{ 'type' => 'object', 'value' => line1 },
+                    new Map<String, Object>{ 'type' => 'object', 'value' => line2 }
+                }
+            }
+        };
+
+        List<SObject> records = Custom_DocAI_Water_Parse.parseWaterRecords(
+            JSON.serialize(new List<Object>{ new Map<String, Object>{ 'data' => JSON.serialize(rootDocMap) } })
+        );
+
+        System.assertEquals(2, records.size());
+        System.assertEquals(Date.newInstance(2026, 5, 31), (Date) records[0].get('EndDate'));
+        System.assertEquals(Date.newInstance(2026, 6, 30), (Date) records[1].get('EndDate'));
+    }
+
     private static Map<String, Object> buildWaterDocMap() {
         return new Map<String, Object>{
             'Activity Source Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Ground Water - Renewable' },

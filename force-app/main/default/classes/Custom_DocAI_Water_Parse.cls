@@ -16,11 +16,41 @@ public with sharing class Custom_DocAI_Water_Parse {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
             Results result = new Results();
-            Map<String, Object> docMap = extractDataMap(request.inputJsonString);
-            result.parentRecord = buildParentRecord(docMap);
+            List<SObject> parsedItems = parseWaterRecords(request.inputJsonString);
+            result.parentRecord = parsedItems.isEmpty() ? null : parsedItems[0];
             results.add(result);
         }
         return results;
+    }
+
+    public static List<SObject> parseWaterRecords(String inputJsonString) {
+        Map<String, Object> docMap = extractDataMap(inputJsonString);
+        List<Map<String, Object>> lineItemMaps = extractLineItemMaps(docMap);
+        List<SObject> parsedItems = new List<SObject>();
+        if (lineItemMaps.isEmpty()) {
+            SObject parent = buildParentRecord(docMap);
+            if (parent != null) {
+                parsedItems.add(parent);
+            }
+        } else {
+            for (Map<String, Object> lineItemMap : lineItemMaps) {
+                SObject parent = buildParentRecord(lineItemMap);
+                if (parent != null) {
+                    parsedItems.add(parent);
+                }
+            }
+        }
+
+        Integer sequence = 1;
+        for (SObject parsedItem : parsedItems) {
+            if (String.isBlank((String) parsedItem.get('Name'))) {
+                String activityType = (String) parsedItem.get('ActivityType');
+                String activityToken = String.isBlank(activityType) ? 'Line Item' : activityType;
+                parsedItem.put('Name', activityToken + ' #' + String.valueOf(sequence));
+            }
+            sequence++;
+        }
+        return parsedItems;
     }
 
     @TestVisible
@@ -85,7 +115,7 @@ public with sharing class Custom_DocAI_Water_Parse {
             }
         );
         putNumber(parentRecord, describeFields, docMap, 'Water Quantity');
-        putDate(parentRecord, describeFields, docMap, 'Water Record Start Date');
+        putDateWithFallback(parentRecord, describeFields, docMap, new List<String>{ 'Water Record Start Date', 'Start Date', 'StartDate' }, 'StartDate');
         putSupplier(parentRecord, describeFields, docMap, 'Water Supplier');
         putPicklist(
             parentRecord,
@@ -111,7 +141,7 @@ public with sharing class Custom_DocAI_Water_Parse {
                 'tertiary' => 'Tertiary'
             }
         );
-        putDate(parentRecord, describeFields, docMap, 'Water Record End Date');
+        putDateWithFallback(parentRecord, describeFields, docMap, new List<String>{ 'Water Record End Date', 'End Date', 'EndDate' }, 'EndDate');
         putPicklist(
             parentRecord,
             describeFields,
@@ -161,6 +191,25 @@ public with sharing class Custom_DocAI_Water_Parse {
         Date dateValue = getDateValue(docMap, keyName);
         if (dateValue != null) {
             parentRecord.put(fieldApi, dateValue);
+        }
+    }
+
+    private static void putDateWithFallback(
+        SObject parentRecord,
+        Map<String, Schema.SObjectField> describeFields,
+        Map<String, Object> docMap,
+        List<String> keyNames,
+        String targetFieldApi
+    ) {
+        if (!describeFields.containsKey(targetFieldApi)) {
+            return;
+        }
+        for (String keyName : keyNames) {
+            Date dateValue = getDateValue(docMap, keyName);
+            if (dateValue != null) {
+                parentRecord.put(targetFieldApi, dateValue);
+                return;
+            }
         }
     }
 
@@ -261,8 +310,7 @@ public with sharing class Custom_DocAI_Water_Parse {
 
     @TestVisible
     private static String getStringValue(Map<String, Object> docMap, String keyName) {
-        Map<String, Object> fieldMap = getFieldMap(docMap, keyName);
-        Object valueObject = fieldMap.get('value');
+        Object valueObject = getFieldValue(docMap, keyName);
         if (valueObject == null) {
             return null;
         }
@@ -308,6 +356,61 @@ public with sharing class Custom_DocAI_Water_Parse {
             return new Map<String, Object>();
         }
         return (Map<String, Object>) valueObject;
+    }
+
+    private static Object getFieldValue(Map<String, Object> docMap, String keyName) {
+        if (docMap == null || !docMap.containsKey(keyName)) {
+            return null;
+        }
+        Object valueObject = docMap.get(keyName);
+        if (valueObject instanceof Map<String, Object>) {
+            Map<String, Object> fieldMap = (Map<String, Object>) valueObject;
+            if (fieldMap.containsKey('value')) {
+                return fieldMap.get('value');
+            }
+        }
+        return valueObject;
+    }
+
+    @TestVisible
+    private static List<Map<String, Object>> extractLineItemMaps(Map<String, Object> docMap) {
+        if (docMap == null || docMap.isEmpty()) {
+            return new List<Map<String, Object>>();
+        }
+        List<String> candidateKeys = new List<String>{ 'Line Items', 'LineItems', 'line_items', 'Items', 'Water Line Items' };
+        for (String keyName : candidateKeys) {
+            if (!docMap.containsKey(keyName)) {
+                continue;
+            }
+            Object rawItems = docMap.get(keyName);
+            if (rawItems instanceof Map<String, Object>) {
+                Map<String, Object> wrappedField = (Map<String, Object>) rawItems;
+                if (wrappedField.containsKey('value')) {
+                    rawItems = wrappedField.get('value');
+                }
+            }
+            if (!(rawItems instanceof List<Object>)) {
+                continue;
+            }
+            List<Map<String, Object>> normalizedItems = new List<Map<String, Object>>();
+            for (Object rawItem : (List<Object>) rawItems) {
+                if (!(rawItem instanceof Map<String, Object>)) {
+                    continue;
+                }
+                Map<String, Object> rawItemMap = (Map<String, Object>) rawItem;
+                if (rawItemMap.containsKey('data') && rawItemMap.get('data') instanceof Map<String, Object>) {
+                    normalizedItems.add((Map<String, Object>) rawItemMap.get('data'));
+                } else if (rawItemMap.containsKey('value') && rawItemMap.get('value') instanceof Map<String, Object>) {
+                    normalizedItems.add((Map<String, Object>) rawItemMap.get('value'));
+                } else {
+                    normalizedItems.add(rawItemMap);
+                }
+            }
+            if (!normalizedItems.isEmpty()) {
+                return normalizedItems;
+            }
+        }
+        return new List<Map<String, Object>>();
     }
 
     @TestVisible

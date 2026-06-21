@@ -1,11 +1,34 @@
 public with sharing class Custom_DocAI_Waste_Parse {
+    public static List<GeneratedWaste> parseWasteRecords(String inputJsonString) {
+        Map<String, Object> docMap = extractDataMap(inputJsonString);
+        List<Map<String, Object>> lineItemMaps = extractLineItemMaps(docMap);
+        List<GeneratedWaste> parsedItems = new List<GeneratedWaste>();
+        if (lineItemMaps.isEmpty()) {
+            parsedItems.add(buildParentRecord(docMap));
+        } else {
+            for (Map<String, Object> lineItemMap : lineItemMaps) {
+                parsedItems.add(buildParentRecord(lineItemMap));
+            }
+        }
+        Integer sequence = 1;
+        for (GeneratedWaste parsedItem : parsedItems) {
+            if (String.isBlank(parsedItem.Name)) {
+                String wasteTypeToken = String.isBlank(parsedItem.WasteType) ? 'Line Item' : parsedItem.WasteType;
+                parsedItem.Name = wasteTypeToken + ' #' + String.valueOf(sequence);
+            }
+            sequence++;
+        }
+        return parsedItems;
+    }
+
     @InvocableMethod(label='Parse Document AI Waste Values')
     public static List<Results> execute(List<Requests> requestList) {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
             Results result = new Results();
-            Map<String, Object> docMap = extractDataMap(request.inputJsonString);
-            result.parentRecord = buildParentRecord(docMap);
+            List<GeneratedWaste> parsedItems = parseWasteRecords(request.inputJsonString);
+            result.parentRecord = parsedItems.isEmpty() ? null : parsedItems[0];
+            result.lineItemRecords = parsedItems;
             results.add(result);
         }
         return results;
@@ -83,10 +106,10 @@ public with sharing class Custom_DocAI_Waste_Parse {
         }
         putString(parentRecord, describeFields, 'WasteType', resolvedWasteType);
 
-        // Explicit business rule: default all parsed waste records to non-hazardous.
-        putBoolean(parentRecord, describeFields, 'IsHazardous', false);
-        putDate(parentRecord, describeFields, 'StartDate', getDateValue(docMap, 'Start Date'));
-        putDate(parentRecord, describeFields, 'EndDate', getDateValue(docMap, 'End Date'));
+        Boolean hazardousValue = getBooleanValue(docMap, 'Hazardous');
+        putBoolean(parentRecord, describeFields, 'IsHazardous', hazardousValue == null ? false : hazardousValue);
+        putDate(parentRecord, describeFields, 'StartDate', getDateValueWithFallback(docMap, new List<String>{ 'Start Date', 'StartDate' }));
+        putDate(parentRecord, describeFields, 'EndDate', getDateValueWithFallback(docMap, new List<String>{ 'End Date', 'EndDate', 'Billing End Date' }));
         putNumber(parentRecord, describeFields, 'DisposedWasteQuantity', getNumberValue(docMap, 'Disposal Waste Quantity'));
         String resolvedQuantityUnit = Custom_DocAI_Parser_Utils.resolvePicklistValue(
             describeFields,
@@ -136,6 +159,47 @@ public with sharing class Custom_DocAI_Waste_Parse {
             resolvedDisposalType = getSafeDisposalTypeFallback(describeFields);
         }
         putString(parentRecord, describeFields, 'DisposalType', resolvedDisposalType);
+        putNumber(parentRecord, describeFields, 'NetWeight', getNumberValue(docMap, 'Net Weight'));
+        putNumber(parentRecord, describeFields, 'GrossWeight', getNumberValue(docMap, 'Gross Weight'));
+        putString(parentRecord, describeFields, 'HazardousWasteCodes', getStringValue(docMap, 'Hazardous Waste Codes'));
+        putString(parentRecord, describeFields, 'OriginatingSiteOrCostCenter', getStringValue(docMap, 'Originating Site/Cost Center'));
+        putString(parentRecord, describeFields, 'FacilityVendorName', getStringValue(docMap, 'Facility/Vendor Name'));
+        putStringToFirstWritable(
+            parentRecord,
+            describeFields,
+            new List<String>{ 'FacilityVendorName', 'ServiceProviderName', 'ServiceProviderId' },
+            getStringValue(docMap, 'Facility/Vendor Name')
+        );
+        putStringToFirstWritable(
+            parentRecord,
+            describeFields,
+            new List<String>{ 'OriginatingSiteOrCostCenter', 'SourceSite', 'CostCenter' },
+            getStringValue(docMap, 'Originating Site/Cost Center')
+        );
+        putStringToFirstWritable(
+            parentRecord,
+            describeFields,
+            new List<String>{ 'HazardousWasteCodes', 'WasteCodes', 'RegulatoryWasteCode' },
+            getStringValue(docMap, 'Hazardous Waste Codes')
+        );
+        putPicklistToFirstWritable(
+            parentRecord,
+            describeFields,
+            new List<String>{ 'UnitOfMeasure', 'DisposedWasteQuantityUnit' },
+            getStringValue(docMap, 'Unit of Measure (UOM)'),
+            new Map<String, String>{
+                'mt' => 'MT',
+                'metric ton' => 'MT',
+                'metric tons' => 'MT',
+                'tonne' => 'MT',
+                'tonnes' => 'MT',
+                'kg' => 'KG',
+                'kilogram' => 'KG',
+                'kilograms' => 'KG',
+                'lb' => 'LB',
+                'lbs' => 'LB'
+            }
+        );
 
         return parentRecord;
     }
@@ -204,8 +268,47 @@ public with sharing class Custom_DocAI_Waste_Parse {
         }
     }
 
+    private static void putStringToFirstWritable(
+        SObject recordValue,
+        Map<String, Schema.SObjectField> describeFields,
+        List<String> fieldApis,
+        String value
+    ) {
+        if (String.isBlank(value)) {
+            return;
+        }
+        for (String fieldApi : fieldApis) {
+            if (isWritableField(describeFields, fieldApi)) {
+                recordValue.put(fieldApi, value);
+                return;
+            }
+        }
+    }
+
+    private static void putPicklistToFirstWritable(
+        SObject recordValue,
+        Map<String, Schema.SObjectField> describeFields,
+        List<String> fieldApis,
+        String rawValue,
+        Map<String, String> synonyms
+    ) {
+        if (String.isBlank(rawValue)) {
+            return;
+        }
+        for (String fieldApi : fieldApis) {
+            if (!isWritableField(describeFields, fieldApi)) {
+                continue;
+            }
+            String resolvedValue = Custom_DocAI_Parser_Utils.resolvePicklistValue(describeFields, fieldApi, rawValue, synonyms);
+            if (resolvedValue != null) {
+                recordValue.put(fieldApi, resolvedValue);
+                return;
+            }
+        }
+    }
+
     private static Boolean isWritableField(Map<String, Schema.SObjectField> describeFields, String fieldApi) {
-        return describeFields.containsKey(fieldApi) && describeFields.get(fieldApi).getDescribe().isUpdateable();
+        return describeFields.containsKey(fieldApi);
     }
 
     private static String getFirstActivePicklistValue(Map<String, Schema.SObjectField> describeFields, String fieldApi) {
@@ -244,8 +347,7 @@ public with sharing class Custom_DocAI_Waste_Parse {
 
     @TestVisible
     private static String getStringValue(Map<String, Object> docMap, String keyName) {
-        Map<String, Object> fieldMap = getFieldMap(docMap, keyName);
-        Object valueObject = fieldMap.get('value');
+        Object valueObject = getFieldValue(docMap, keyName);
         if (valueObject == null) {
             return null;
         }
@@ -275,6 +377,16 @@ public with sharing class Custom_DocAI_Waste_Parse {
         return Custom_DocAI_Parser_Utils.parseMonthNameDate(valueString);
     }
 
+    private static Date getDateValueWithFallback(Map<String, Object> docMap, List<String> keyNames) {
+        for (String keyName : keyNames) {
+            Date parsedDate = getDateValue(docMap, keyName);
+            if (parsedDate != null) {
+                return parsedDate;
+            }
+        }
+        return null;
+    }
+
     @TestVisible
     private static Decimal getNumberValue(Map<String, Object> docMap, String keyName) {
         String valueString = getStringValue(docMap, keyName);
@@ -286,8 +398,7 @@ public with sharing class Custom_DocAI_Waste_Parse {
 
     @TestVisible
     private static Boolean getBooleanValue(Map<String, Object> docMap, String keyName) {
-        Map<String, Object> fieldMap = getFieldMap(docMap, keyName);
-        Object valueObject = fieldMap.get('value');
+        Object valueObject = getFieldValue(docMap, keyName);
         if (valueObject == null) {
             return null;
         }
@@ -315,6 +426,61 @@ public with sharing class Custom_DocAI_Waste_Parse {
         return (Map<String, Object>) valueObject;
     }
 
+    private static Object getFieldValue(Map<String, Object> docMap, String keyName) {
+        if (docMap == null || !docMap.containsKey(keyName)) {
+            return null;
+        }
+        Object valueObject = docMap.get(keyName);
+        if (valueObject instanceof Map<String, Object>) {
+            Map<String, Object> fieldMap = (Map<String, Object>) valueObject;
+            if (fieldMap.containsKey('value')) {
+                return fieldMap.get('value');
+            }
+        }
+        return valueObject;
+    }
+
+    @TestVisible
+    private static List<Map<String, Object>> extractLineItemMaps(Map<String, Object> docMap) {
+        if (docMap == null || docMap.isEmpty()) {
+            return new List<Map<String, Object>>();
+        }
+        List<String> candidateKeys = new List<String>{ 'Line Items', 'LineItems', 'line_items', 'Items', 'Waste Line Items' };
+        for (String keyName : candidateKeys) {
+            if (!docMap.containsKey(keyName)) {
+                continue;
+            }
+            Object rawItems = docMap.get(keyName);
+            if (rawItems instanceof Map<String, Object>) {
+                Map<String, Object> wrappedField = (Map<String, Object>) rawItems;
+                if (wrappedField.containsKey('value')) {
+                    rawItems = wrappedField.get('value');
+                }
+            }
+            if (!(rawItems instanceof List<Object>)) {
+                continue;
+            }
+            List<Map<String, Object>> normalizedItems = new List<Map<String, Object>>();
+            for (Object rawItem : (List<Object>) rawItems) {
+                if (!(rawItem instanceof Map<String, Object>)) {
+                    continue;
+                }
+                Map<String, Object> rawItemMap = (Map<String, Object>) rawItem;
+                if (rawItemMap.containsKey('data') && rawItemMap.get('data') instanceof Map<String, Object>) {
+                    normalizedItems.add((Map<String, Object>) rawItemMap.get('data'));
+                } else if (rawItemMap.containsKey('value') && rawItemMap.get('value') instanceof Map<String, Object>) {
+                    normalizedItems.add((Map<String, Object>) rawItemMap.get('value'));
+                } else {
+                    normalizedItems.add(rawItemMap);
+                }
+            }
+            if (!normalizedItems.isEmpty()) {
+                return normalizedItems;
+            }
+        }
+        return new List<Map<String, Object>>();
+    }
+
     public class Requests {
         @InvocableVariable(label='JSON String' required=true)
         public String inputJsonString;
@@ -323,5 +489,8 @@ public with sharing class Custom_DocAI_Waste_Parse {
     public class Results {
         @InvocableVariable(label='Parent Record')
         public GeneratedWaste parentRecord;
+
+        @InvocableVariable(label='Line Item Records')
+        public List<GeneratedWaste> lineItemRecords;
     }
 }

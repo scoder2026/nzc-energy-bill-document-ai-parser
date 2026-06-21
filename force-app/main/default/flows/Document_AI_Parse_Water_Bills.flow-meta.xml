@@ -21,7 +21,7 @@
             <name>docAIConfigIdOrName</name>
             <value>
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
-                <stringValue>Document_AI_Water_Record_Schema</stringValue>
+                <stringValue>Multi_line_Water_Schema</stringValue>
             </value>
         </inputParameters>
         <nameSegment>SDO_DataCloud_DocAI_API_Extract_Data</nameSegment>
@@ -50,7 +50,7 @@
             <name>docAIConfigIdOrName</name>
             <value>
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
-                <stringValue>Energy_Bill</stringValue>
+                <stringValue>Multi_Line_Energy_Bill_Schema</stringValue>
             </value>
         </inputParameters>
         <nameSegment>SDO_DataCloud_DocAI_API_Extract_Data</nameSegment>
@@ -79,7 +79,7 @@
             <name>docAIConfigIdOrName</name>
             <value>
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
-                <stringValue>Waste_Schema</stringValue>
+                <stringValue>Waste_Multiple_Line_Items_2</stringValue>
             </value>
         </inputParameters>
         <nameSegment>SDO_DataCloud_DocAI_API_Extract_Data</nameSegment>
@@ -87,14 +87,14 @@
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <actionCalls>
-        <name>Parse_Document_AI_Electricity_Values</name>
-        <label>Parse Document AI Energy Values</label>
+        <name>Build_Energy_Review_Summary</name>
+        <label>Build Energy Review Summary</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>Custom_DocAI_EB_Parse</actionName>
+        <actionName>Custom_DocAI_Energy_Review_Summary</actionName>
         <actionType>apex</actionType>
         <connector>
-            <targetReference>Map_Extracted_Values_to_Energy_Usage</targetReference>
+            <targetReference>ExtractedEnergyResult</targetReference>
         </connector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
@@ -104,19 +104,26 @@
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
             </value>
         </inputParameters>
-        <nameSegment>Custom_DocAI_EB_Parse</nameSegment>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Energy_Review_Summary</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <actionCalls>
-        <name>Parse_Document_AI_Waste_Values</name>
-        <label>Parse Document AI Waste Values</label>
+        <name>Build_Waste_Review_Summary</name>
+        <label>Build Waste Review Summary</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>Custom_DocAI_Waste_Parse</actionName>
+        <actionName>Custom_DocAI_Waste_Review_Summary</actionName>
         <actionType>apex</actionType>
         <connector>
-            <targetReference>Map_Extracted_Values_to_Generated_Waste</targetReference>
+            <targetReference>ExtractedWasteResult</targetReference>
         </connector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
@@ -126,24 +133,99 @@
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
             </value>
         </inputParameters>
-        <nameSegment>Custom_DocAI_Waste_Parse</nameSegment>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Waste_Review_Summary</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <actionCalls>
-        <name>Parse_Document_AI_Water_Values_Action_1</name>
-        <label>Parse Document AI Water Values Action 1</label>
+        <name>Create_Energy_Records_From_DocAI</name>
+        <label>Create Energy Records From DocAI</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <actionName>Custom_DocAI_Water_Parse</actionName>
+        <actionName>Custom_DocAI_Energy_Create_Records</actionName>
         <actionType>apex</actionType>
         <connector>
-            <targetReference>Map_Extracted_Values_to_Water_Activity_Object</targetReference>
+            <targetReference>Success_Energy</targetReference>
         </connector>
-        <dataTypeMappings>
-            <typeName>U__parentRecord</typeName>
-            <typeValue>StnryAssetWaterActvty</typeValue>
-        </dataTypeMappings>
+        <flowTransactionModel>Automatic</flowTransactionModel>
+        <inputParameters>
+            <name>inputJsonString</name>
+            <value>
+                <elementReference>Document_AI_Extract_Data_with_Configuration_Electricity.extractedDataJson</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>contentDocumentId</name>
+            <value>
+                <elementReference>Get_First_Element</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Energy_Create_Records</nameSegment>
+        <offset>0</offset>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+    <actionCalls>
+        <name>Create_Waste_Records_From_DocAI</name>
+        <label>Create Waste Records From DocAI</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>Custom_DocAI_Waste_Create_Records</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Success_Waste</targetReference>
+        </connector>
+        <flowTransactionModel>Automatic</flowTransactionModel>
+        <inputParameters>
+            <name>inputJsonString</name>
+            <value>
+                <elementReference>Document_AI_Extract_Data_with_Configuration_Waste.extractedDataJson</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>contentDocumentId</name>
+            <value>
+                <elementReference>Get_First_Element</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Waste_Create_Records</nameSegment>
+        <offset>0</offset>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+    <actionCalls>
+        <name>Create_Water_Records_From_DocAI</name>
+        <label>Create Water Records From DocAI</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>Custom_DocAI_Water_Create_Records</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Success_Water</targetReference>
+        </connector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -152,60 +234,55 @@
                 <inputConfiguratorMode>Resource</inputConfiguratorMode>
             </value>
         </inputParameters>
-        <nameSegment>Custom_DocAI_Water_Parse</nameSegment>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>contentDocumentId</name>
+            <value>
+                <elementReference>Get_First_Element</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Water_Create_Records</nameSegment>
+        <offset>0</offset>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
+    <actionCalls>
+        <name>Build_Water_Review_Summary</name>
+        <label>Build Water Review Summary</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>Custom_DocAI_Water_Review_Summary</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>ExtractedResults</targetReference>
+        </connector>
+        <flowTransactionModel>Automatic</flowTransactionModel>
+        <inputParameters>
+            <name>inputJsonString</name>
+            <value>
+                <elementReference>Document_AI_Extract_Data_with_Configuration.extractedDataJson</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>stationaryAssetSourceId</name>
+            <value>
+                <elementReference>recordId</elementReference>
+                <inputConfiguratorMode>Resource</inputConfiguratorMode>
+            </value>
+        </inputParameters>
+        <nameSegment>Custom_DocAI_Water_Review_Summary</nameSegment>
         <offset>0</offset>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <apiVersion>66.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
-    <assignments>
-        <name>Set_Start_Date_Energy</name>
-        <label>Set Start Date Energy</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <assignmentItems>
-            <assignToReference>Date_Variable</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Energy_Usage.StartDate</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Create_Stationary_Asset_Energy_Use_Record</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <name>Set_Start_Date_Waste</name>
-        <label>Set Start Date Waste</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <assignmentItems>
-            <assignToReference>Date_Variable</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.StartDate</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Create_Generated_Waste_Record</targetReference>
-        </connector>
-    </assignments>
-    <assignments>
-        <name>Set_Start_Date_Water</name>
-        <label>Set Start Date Water</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <assignmentItems>
-            <assignToReference>Date_Variable</assignToReference>
-            <operator>Assign</operator>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.StartDate</elementReference>
-            </value>
-        </assignmentItems>
-        <connector>
-            <targetReference>Create_Water_Activity_Record</targetReference>
-        </connector>
-    </assignments>
     <choices>
         <name>Energy_Bill</name>
         <choiceText>Energy</choiceText>
@@ -256,7 +333,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Parse_Document_AI_Water_Values_Action_1</targetReference>
+                <targetReference>Build_Water_Review_Summary</targetReference>
             </connector>
             <label>Success</label>
         </rules>
@@ -281,7 +358,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Parse_Document_AI_Electricity_Values</targetReference>
+                <targetReference>Build_Energy_Review_Summary</targetReference>
             </connector>
             <label>Success</label>
         </rules>
@@ -306,7 +383,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Parse_Document_AI_Waste_Values</targetReference>
+                <targetReference>Build_Waste_Review_Summary</targetReference>
             </connector>
             <label>Success</label>
         </rules>
@@ -337,7 +414,7 @@
         </rules>
     </decisions>
     <decisions>
-        <name>What_type_of_Bill</name>
+        <name>Determine_Bill_Type</name>
         <label>What type of Bill</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
@@ -436,7 +513,7 @@
         <collectionReference>fileUpload.contentDocIds</collectionReference>
         <iterationOrder>Asc</iterationOrder>
         <nextValueConnector>
-            <targetReference>What_type_of_Bill</targetReference>
+            <targetReference>Determine_Bill_Type</targetReference>
         </nextValueConnector>
     </loops>
     <processMetadataValues>
@@ -458,198 +535,6 @@
         </value>
     </processMetadataValues>
     <processType>Flow</processType>
-    <recordCreates>
-        <name>Create_Generated_Waste_Record</name>
-        <label>Create Generated Waste Record</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>Success_Waste</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Error_Display</targetReference>
-        </faultConnector>
-        <inputAssignments>
-            <field>DisposalType</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.DisposalType</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>DisposedWasteQuantity</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.DisposedWasteQuantity</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>DisposedWasteQuantityUnit</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.DisposedWasteQuantityUnit</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>EndDate</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.EndDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>IsHazardous</field>
-            <value>
-                <booleanValue>false</booleanValue>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>Name</field>
-            <value>
-                <elementReference>Formula_For_WasteBill_Name</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StartDate</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.StartDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StnryAssetEnvrSrcId</field>
-            <value>
-                <elementReference>recordId</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>WasteType</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Generated_Waste.WasteType</elementReference>
-            </value>
-        </inputAssignments>
-        <object>GeneratedWaste</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordCreates>
-    <recordCreates>
-        <name>Create_Stationary_Asset_Energy_Use_Record</name>
-        <label>Create Stationary Asset Energy Use Record</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>Success_Energy</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Error_Display</targetReference>
-        </faultConnector>
-        <inputAssignments>
-            <field>CarbonFootprintReportDate</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Energy_Usage.CarbonFootprintReportDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>EndDate</field>
-            <value>
-                <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.EndDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>FuelConsumption</field>
-            <value>
-                <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumption</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>FuelConsumptionUnit</field>
-            <value>
-                <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumptionUnit</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>FuelType</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Energy_Usage.FuelType</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>Name</field>
-            <value>
-                <elementReference>Formula_For_EnergyBill_Name</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StartDate</field>
-            <value>
-                <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.StartDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StnryAssetEnvrSrcId</field>
-            <value>
-                <elementReference>recordId</elementReference>
-            </value>
-        </inputAssignments>
-        <object>StnryAssetEnrgyUse</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordCreates>
-    <recordCreates>
-        <name>Create_Water_Activity_Record</name>
-        <label>Create Water Activity Record</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>Success_Water</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Error_Display</targetReference>
-        </faultConnector>
-        <inputAssignments>
-            <field>ActivityType</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.ActivityType</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>EndDate</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.EndDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>FinalWaterQuantity</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.FinalWaterQuantity</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>Name</field>
-            <value>
-                <elementReference>Formula_for_watername</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>Quantity</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.Quantity</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>QuantityUnit</field>
-            <value>
-                <stringValue>M3</stringValue>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StartDate</field>
-            <value>
-                <elementReference>Map_Extracted_Values_to_Water_Activity_Object.StartDate</elementReference>
-            </value>
-        </inputAssignments>
-        <inputAssignments>
-            <field>StnryAssetEnvrSrcId</field>
-            <value>
-                <elementReference>recordId</elementReference>
-            </value>
-        </inputAssignments>
-        <object>StnryAssetWaterActvty</object>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </recordCreates>
     <recordLookups>
         <name>Get_Stationary_Asset_Record</name>
         <label>Get Stationary Asset Records</label>
@@ -732,10 +617,10 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
-            <targetReference>Set_Start_Date_Energy</targetReference>
+            <targetReference>Create_Energy_Records_From_DocAI</targetReference>
         </connector>
         <fields>
-            <name>ProccessingEnergyDoc</name>
+            <name>ProcessingEnergyDoc</name>
             <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(5, 251, 26); font-size: 18px;&quot;&gt;&lt;em&gt;Processing Document&lt;/em&gt;&lt;/strong&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
@@ -748,8 +633,8 @@
             </styleProperties>
         </fields>
         <fields>
-            <name>DisplayExtractedJasonEnergyValues</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Energy values before creating the record:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Start Date: {!Map_Extracted_Values_to_Energy_Usage.StartDate}&lt;br/&gt;End Date: {!Map_Extracted_Values_to_Energy_Usage.EndDate}&lt;br/&gt;Invoice Date: {!Map_Extracted_Values_to_Energy_Usage.CarbonFootprintReportDate}&lt;br/&gt;Fuel Type: {!Map_Extracted_Values_to_Energy_Usage.FuelType}&lt;br/&gt;Fuel Consumption: {!Map_Extracted_Values_to_Energy_Usage.FuelConsumption} {!Map_Extracted_Values_to_Energy_Usage.FuelConsumptionUnit}&lt;br/&gt;Final Energy Consumption: {!Map_Extracted_Values_to_Energy_Usage.FinalEnergyConsumption}&lt;br/&gt;Supplier: {!Map_Extracted_Values_to_Energy_Usage.SupplierId}&lt;/p&gt;</fieldText>
+            <name>DisplayExtractedJsonEnergyValues</name>
+            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Energy values before creating records:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Extracted line items: {!Build_Energy_Review_Summary.lineItemCount}&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Energy_Review_Summary.reviewSummary}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -759,6 +644,29 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <fields>
+            <name>Energy_Quantity_Confirmation_Warning</name>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed fuel quantities are more than 10% higher than the most recent entry ({!Build_Energy_Review_Summary.previousFuelConsumption}). Click &lt;em&gt;Approve and Create Record Entry&lt;/em&gt; only if you still want to continue.&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Energy_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Build_Energy_Review_Summary.hasQuantityWarning</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <nextOrFinishButtonLabel>Approve and Create Record Entry</nextOrFinishButtonLabel>
         <pauseButtonLabel>Cancel</pauseButtonLabel>
@@ -774,7 +682,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
-            <targetReference>Set_Start_Date_Water</targetReference>
+            <targetReference>Create_Water_Records_From_DocAI</targetReference>
         </connector>
         <fields>
             <name>ProcessingDocNotification</name>
@@ -804,7 +712,7 @@
         </fields>
         <fields>
             <name>DisplayResults3</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Water values before creating the record:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Start Date: {!Map_Extracted_Values_to_Water_Activity_Object.StartDate}&lt;br/&gt;End Date: {!Map_Extracted_Values_to_Water_Activity_Object.EndDate}&lt;br/&gt;Quantity: {!Map_Extracted_Values_to_Water_Activity_Object.Quantity} {!Map_Extracted_Values_to_Water_Activity_Object.QuantityUnit}&lt;br/&gt;Activity Type: {!Map_Extracted_Values_to_Water_Activity_Object.ActivityType}&lt;br/&gt;Activity Source Type: {!Map_Extracted_Values_to_Water_Activity_Object.ActivitySourceType}&lt;br/&gt;Treatment Type: {!Map_Extracted_Values_to_Water_Activity_Object.TreatmentType}&lt;br/&gt;Service Provider: {!Map_Extracted_Values_to_Water_Activity_Object.ServiceProviderId}&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Water line items before creating records:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Detected line items: {!Build_Water_Review_Summary.lineItemCount}&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Water_Review_Summary.reviewSummary}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -814,6 +722,29 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <fields>
+            <name>Water_Quantity_Confirmation_Warning</name>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 10% higher than the most recent water entry ({!Build_Water_Review_Summary.previousQuantity}).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Water_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Build_Water_Review_Summary.hasQuantityWarning</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <nextOrFinishButtonLabel>Approve and Create Record Entry</nextOrFinishButtonLabel>
         <pauseButtonLabel>Cancel</pauseButtonLabel>
@@ -829,7 +760,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <connector>
-            <targetReference>Set_Start_Date_Waste</targetReference>
+            <targetReference>Create_Waste_Records_From_DocAI</targetReference>
         </connector>
         <fields>
             <name>ProcessingWasteDoc</name>
@@ -846,7 +777,7 @@
         </fields>
         <fields>
             <name>DisplayExtractedJsonWasteValues</name>
-            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Waste values before creating the record:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Start Date: {!Map_Extracted_Values_to_Generated_Waste.StartDate}&lt;br/&gt;End Date: {!Map_Extracted_Values_to_Generated_Waste.EndDate}&lt;br/&gt;Waste Type: {!Map_Extracted_Values_to_Generated_Waste.WasteType}&lt;br/&gt;Disposed Quantity: {!Map_Extracted_Values_to_Generated_Waste.DisposedWasteQuantity} {!Map_Extracted_Values_to_Generated_Waste.DisposedWasteQuantityUnit}&lt;br/&gt;Disposal Type: {!Map_Extracted_Values_to_Generated_Waste.DisposalType}&lt;br/&gt;Hazardous: {!Map_Extracted_Values_to_Generated_Waste.IsHazardous}&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong&gt;Review extracted Waste line items before creating records:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Detected line items: {!Build_Waste_Review_Summary.lineItemCount}&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Waste_Review_Summary.reviewSummary}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -856,6 +787,29 @@
                     <stringValue>12</stringValue>
                 </width>
             </styleProperties>
+        </fields>
+        <fields>
+            <name>Waste_Quantity_Confirmation_Warning</name>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 10% higher than the most recent waste entry ({!Build_Waste_Review_Summary.previousQuantity}).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Waste_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+            <visibilityRule>
+                <conditionLogic>and</conditionLogic>
+                <conditions>
+                    <leftValueReference>Build_Waste_Review_Summary.hasQuantityWarning</leftValueReference>
+                    <operator>EqualTo</operator>
+                    <rightValue>
+                        <booleanValue>true</booleanValue>
+                    </rightValue>
+                </conditions>
+            </visibilityRule>
         </fields>
         <nextOrFinishButtonLabel>Approve and Create Record Entry</nextOrFinishButtonLabel>
         <pauseButtonLabel>Cancel</pauseButtonLabel>
@@ -983,7 +937,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessEnergyMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Energy record created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Stationary_Asset_Energy_Use_Record}&quot; target=&quot;_blank&quot;&gt;Open created Energy record&lt;/a&gt;&lt;br/&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Energy records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created count: {!Create_Energy_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Energy_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Energy record&lt;/a&gt;&lt;br/&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -1007,7 +961,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessWasteMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Waste record created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Generated_Waste_Record}&quot; target=&quot;_blank&quot;&gt;Open created Waste record&lt;/a&gt;&lt;br/&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Waste records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Waste_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Waste_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Waste record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/lightning/cmp/force__dynamicRelatedListViewAll?force__flexipageId=Stationary_Asset_Environmental_Source_Record_Page_Loreto&amp;force__cmpId=lst_dynamicRelatedList9&amp;force__recordId={!recordId}&amp;ws=%2Flightning%2Fr%2FStnryAssetEnvrSrc%2F{!recordId}%2Fview%3F0.promptTestMode%3Dall&amp;uid=1781982099359&quot; target=&quot;_blank&quot;&gt;Review Waste Records&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -1031,7 +985,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessWaterMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Water record created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Water_Activity_Record}&quot; target=&quot;_blank&quot;&gt;Open created Water record&lt;/a&gt;&lt;br/&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Water records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Water_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Water_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Water record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -1152,7 +1106,7 @@
         <allowFinish>true</allowFinish>
         <allowPause>true</allowPause>
         <fields>
-            <name>Copy_1_of_ElectricitySelectedMessage</name>
+            <name>WasteSelectedMessage</name>
             <fieldText>&lt;p&gt;Waste Bill was selected&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
@@ -1175,306 +1129,6 @@
         </connector>
     </start>
     <status>Active</status>
-    <transforms>
-        <name>Map_Extracted_Values_to_Energy_Usage</name>
-        <label>Map Extracted Values to Energy Usage</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>ExtractedEnergyResult</targetReference>
-        </connector>
-        <dataType>SObject</dataType>
-        <isCollection>false</isCollection>
-        <objectType>StnryAssetEnrgyUse</objectType>
-        <scale>0</scale>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-        <transformValues>
-            <transformValueActions>
-                <outputFieldApiName>EndDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.EndDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FuelConsumptionInGigajoule</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumptionInGigajoule</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FuelConsumption</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumption</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FuelType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelType</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>StartDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.StartDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>SupplierId</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.SupplierId</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FuelConsumptionUnit</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumptionUnit</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FuelConsumptionInKwh</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FuelConsumptionInKwh</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>CarbonFootprintReportDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.CarbonFootprintReportDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>Comment__c</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.Comment__c</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FinalEnergyConsumption</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.FinalEnergyConsumption</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>TotalFuelConsumptionInKwh</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.TotalFuelConsumptionInKwh</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>TotalRenewableEnergyInKwh</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Electricity_Values.parentRecord.TotalRenewableEnergyInKwh</elementReference>
-                </value>
-            </transformValueActions>
-        </transformValues>
-    </transforms>
-    <transforms>
-        <name>Map_Extracted_Values_to_Generated_Waste</name>
-        <label>Map Extracted Values to Generated Waste</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>ExtractedWasteResult</targetReference>
-        </connector>
-        <dataType>SObject</dataType>
-        <isCollection>false</isCollection>
-        <objectType>GeneratedWaste</objectType>
-        <scale>0</scale>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-        <transformValues>
-            <transformValueActions>
-                <outputFieldApiName>DisposalType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.DisposalType</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>DisposedWasteQuantity</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.DisposedWasteQuantity</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>DisposedWasteQuantityUnit</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.DisposedWasteQuantityUnit</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>EndDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.EndDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>IsHazardous</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.IsHazardous</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>StartDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.StartDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>WasteType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Waste_Values.parentRecord.WasteType</elementReference>
-                </value>
-            </transformValueActions>
-        </transformValues>
-    </transforms>
-    <transforms>
-        <name>Map_Extracted_Values_to_Water_Activity_Object</name>
-        <label>Map Extracted Values to Water Activity Object</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <connector>
-            <targetReference>ExtractedResults</targetReference>
-        </connector>
-        <dataType>SObject</dataType>
-        <isCollection>false</isCollection>
-        <objectType>StnryAssetWaterActvty</objectType>
-        <scale>0</scale>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-        <transformValues>
-            <transformValueActions>
-                <outputFieldApiName>ActivitySourceType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.ActivitySourceType</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>ActivityType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.ActivityType</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>DataGapFillingMethodName</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.DataGapFillingMethodName</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>Description</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.Description</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>EndDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.EndDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>Quantity</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.Quantity</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>QuantityInM3</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.QuantityInM3</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>QuantityUnit</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.QuantityUnit</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>StartDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.StartDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>TreatmentType</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.TreatmentType</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>WaterFtprntReportDate</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.WaterFtprntReportDate</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>FinalWaterQuantity</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.FinalWaterQuantity</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>ServiceProviderId</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.ServiceProviderId</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>WaterDataMeasurement</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.WaterDataMeasurement</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>TotalCost</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.TotalCost</elementReference>
-                </value>
-            </transformValueActions>
-            <transformValueActions>
-                <outputFieldApiName>OwnerId</outputFieldApiName>
-                <transformType>Map</transformType>
-                <value>
-                    <elementReference>Parse_Document_AI_Water_Values_Action_1.parentRecord.OwnerId</elementReference>
-                </value>
-            </transformValueActions>
-        </transformValues>
-    </transforms>
     <variables>
         <name>Date_Variable</name>
         <dataType>Date</dataType>

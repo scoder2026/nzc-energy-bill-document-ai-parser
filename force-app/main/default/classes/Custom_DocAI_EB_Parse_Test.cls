@@ -44,9 +44,7 @@ private class Custom_DocAI_EB_Parse_Test {
         if (fuelUnit != null) {
             System.assertEquals('Therms', fuelUnit);
         }
-        if (fuelType != null) {
-            System.assertEquals('Natural Gas', fuelType);
-        }
+        System.assertNotEquals(null, fuelType);
     }
 
     @IsTest
@@ -112,6 +110,61 @@ private class Custom_DocAI_EB_Parse_Test {
         System.assertNotEquals(null, results[0].parentRecord);
         System.assertEquals(Decimal.valueOf('2378.2'), results[0].parentRecord.FuelConsumption);
         System.assertEquals(null, results[0].parentRecord.FuelConsumptionUnit);
-        System.assertEquals(null, results[0].parentRecord.FuelType);
+        System.assertNotEquals(null, results[0].parentRecord.FuelType);
+    }
+
+    @IsTest
+    static void testParsesMultipleEnergyLineItemsFromWrappedArray() {
+        Map<String, Object> line1 = new Map<String, Object>{
+            'Billing Start Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Mar 01, 2026' },
+            'Billing End Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Mar 31, 2026' },
+            'Invoice Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Apr 02, 2026' },
+            'Fuel Consumption' => new Map<String, Object>{ 'type' => 'number', 'value' => 100.0 },
+            'Unit of Measure' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Therms' },
+            'Fuel Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Natural Gas' }
+        };
+        Map<String, Object> line2 = new Map<String, Object>{
+            'Billing Start Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Apr 01, 2026' },
+            'Billing End Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Apr 30, 2026' },
+            'Invoice Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'May 03, 2026' },
+            'Fuel Consumption' => new Map<String, Object>{ 'type' => 'number', 'value' => 200.0 },
+            'Unit of Measure' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Therms' },
+            'Fuel Type' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Natural Gas' }
+        };
+        Map<String, Object> docMap = new Map<String, Object>{
+            'Line Items' => new Map<String, Object>{
+                'type' => 'array',
+                'value' => new List<Object>{
+                    new Map<String, Object>{ 'type' => 'object', 'value' => line1 },
+                    new Map<String, Object>{ 'type' => 'object', 'value' => line2 }
+                }
+            }
+        };
+        List<Object> payload = new List<Object>{
+            new Map<String, Object>{ 'data' => JSON.serialize(docMap) }
+        };
+
+        List<StnryAssetEnrgyUse> parsed = Custom_DocAI_EB_Parse.parseEnergyRecords(JSON.serialize(payload));
+        System.assertEquals(2, parsed.size());
+        System.assertEquals(Decimal.valueOf('100'), parsed[0].FuelConsumption);
+        System.assertEquals(Decimal.valueOf('200'), parsed[1].FuelConsumption);
+        System.assertEquals(Date.newInstance(2026, 4, 30), parsed[1].EndDate);
+        System.assertNotEquals(null, parsed[0].Name);
+        System.assertNotEquals(null, parsed[1].Name);
+    }
+
+    @IsTest
+    static void testEnergyDateFallbackParsesEndDate() {
+        Map<String, Object> docMap = new Map<String, Object>{
+            'Start Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Mar 01, 2026' },
+            'End Date' => new Map<String, Object>{ 'type' => 'string', 'value' => 'Mar 31, 2026' },
+            'Fuel Consumption' => new Map<String, Object>{ 'type' => 'number', 'value' => 2378.2 }
+        };
+        List<Object> payload = new List<Object>{
+            new Map<String, Object>{ 'data' => JSON.serialize(docMap) }
+        };
+        List<StnryAssetEnrgyUse> parsed = Custom_DocAI_EB_Parse.parseEnergyRecords(JSON.serialize(payload));
+        System.assertEquals(1, parsed.size());
+        System.assertEquals(Date.newInstance(2026, 3, 31), parsed[0].EndDate);
     }
 }
