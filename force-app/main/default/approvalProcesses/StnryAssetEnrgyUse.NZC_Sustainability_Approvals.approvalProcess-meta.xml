@@ -15,21 +15,20 @@
         <entryCriteria>
             <criteriaItems>
                 <field>StnryAssetEnrgyUse.Name</field>
-                <operation>startsWith</operation>
-                <value>NZC Approval - </value>
+                <operation>notEqual</operation>
+                <value></value>
             </criteriaItems>
         </entryCriteria>
         <ifCriteriaNotMet>ApproveRecord</ifCriteriaNotMet>
         <label>Primary Sustainability Approver</label>
         <name>Primary_Sustainability_Approver</name>
     </approvalStep>
-    <enableEmailApprovalResponse>true</enableEmailApprovalResponse>
     <enableMobileDeviceAccess>false</enableMobileDeviceAccess>
     <entryCriteria>
         <criteriaItems>
             <field>StnryAssetEnrgyUse.Name</field>
-            <operation>startsWith</operation>
-            <value>NZC Approval - </value>
+            <operation>notEqual</operation>
+            <value></value>
         </criteriaItems>
     </entryCriteria>
     <finalApprovalRecordLock>false</finalApprovalRecordLock>

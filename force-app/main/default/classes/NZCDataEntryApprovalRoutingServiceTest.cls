@@ -1,12 +1,9 @@
 @IsTest
 private class NZCDataEntryApprovalRoutingServiceTest {
     @IsTest
-    static void identifiesApprovalCandidatesByNamePrefix() {
-        StnryAssetEnrgyUse eligible = new StnryAssetEnrgyUse(Name = 'NZC Approval - Facility A');
-        StnryAssetEnrgyUse ineligible = new StnryAssetEnrgyUse(Name = 'Regular Data Entry');
-
-        System.assertEquals(true, NZCDataEntryApprovalRoutingService.isApprovalCandidate(eligible));
-        System.assertEquals(false, NZCDataEntryApprovalRoutingService.isApprovalCandidate(ineligible));
+    static void treatsAllRecordsAsApprovalCandidates() {
+        StnryAssetEnrgyUse rec = new StnryAssetEnrgyUse(Name = 'Regular Data Entry');
+        System.assertEquals(true, NZCDataEntryApprovalRoutingService.isApprovalCandidate(rec));
     }
 
     @IsTest
@@ -27,25 +24,17 @@ private class NZCDataEntryApprovalRoutingServiceTest {
     }
 
     @IsTest
-    static void returnsOnlyNewCandidatesOnUpdateCrossing() {
-        Id sourceId = ensureSource();
-        StnryAssetEnrgyUse seeded = new StnryAssetEnrgyUse(
-            Name = 'Regular Entry',
-            StnryAssetEnvrSrcId = sourceId
+    static void returnsCandidatesForStandardUpdatePath() {
+        String keyPrefix = StnryAssetEnrgyUse.SObjectType.getDescribe().getKeyPrefix();
+        Id syntheticId = (Id) (keyPrefix + '000000000000AAA');
+        StnryAssetEnrgyUse oldRec = new StnryAssetEnrgyUse(
+            Id = syntheticId,
+            Name = 'Regular Entry'
         );
-        insert seeded;
-
-        StnryAssetEnrgyUse oldRec = [
-            SELECT Id, Name, StnryAssetEnvrSrcId
-            FROM StnryAssetEnrgyUse
-            WHERE Id = :seeded.Id
-            LIMIT 1
-        ];
 
         StnryAssetEnrgyUse newRec = new StnryAssetEnrgyUse(
-            Id = seeded.Id,
-            Name = 'NZC Approval - Converted',
-            StnryAssetEnvrSrcId = sourceId
+            Id = syntheticId,
+            Name = 'Regular Entry Updated'
         );
 
         List<Id> eligible = NZCDataEntryApprovalRoutingService.getEligibleRecordIds(
@@ -54,7 +43,55 @@ private class NZCDataEntryApprovalRoutingServiceTest {
         );
 
         System.assertEquals(1, eligible.size());
-        System.assertEquals(oldRec.Id, eligible[0]);
+        System.assertEquals(syntheticId, eligible[0]);
+    }
+
+    @IsTest
+    static void sendsApprovalEmailOnlyAboveThreshold() {
+        StnryAssetEnrgyUse low = new StnryAssetEnrgyUse(FuelConsumption = 50000);
+        StnryAssetEnrgyUse high = new StnryAssetEnrgyUse(FuelConsumption = 500001);
+
+        System.assertEquals(false, NZCDataEntryApprovalRoutingService.shouldSendApprovalEmail(low));
+        System.assertEquals(true, NZCDataEntryApprovalRoutingService.shouldSendApprovalEmail(high));
+    }
+
+    @IsTest
+    static void mapsProcessStatusToApprovalStatus() {
+        System.assertEquals('Pending', NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('Pending'));
+        System.assertEquals('Pending', NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('Started'));
+        System.assertEquals('Approved', NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('Approved'));
+        System.assertEquals('Rejected', NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('Rejected'));
+        System.assertEquals('Not Submitted', NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('Removed'));
+        System.assertEquals(null, NZCDataEntryApprovalRoutingService.mapProcessStatusToApprovalStatus('NoOp'));
+    }
+
+    @IsTest
+    static void blocksManualStatusEditForNonPrivilegedUsers() {
+        User standardUser = createUser('stdnzc1');
+        String keyPrefix = StnryAssetEnrgyUse.SObjectType.getDescribe().getKeyPrefix();
+        Id syntheticId = (Id) (keyPrefix + '000000000000AAB');
+
+        Test.startTest();
+        System.runAs(standardUser) {
+            StnryAssetEnrgyUse oldRec = new StnryAssetEnrgyUse(
+                Id = syntheticId,
+                Approval_Status__c = 'Pending'
+            );
+            StnryAssetEnrgyUse newRec = new StnryAssetEnrgyUse(
+                Id = syntheticId,
+                Approval_Status__c = 'Approved'
+            );
+            NZCDataEntryApprovalRoutingService.validateApprovalStatusEditPermission(
+                new List<StnryAssetEnrgyUse>{ newRec },
+                new Map<Id, StnryAssetEnrgyUse>{ syntheticId => oldRec }
+            );
+            System.assertEquals(1, newRec.getErrors().size(), 'Expected manual edit restriction error.');
+            System.assert(
+                newRec.getErrors()[0].getMessage().contains('Only NZC Data Approvers or System Administrators'),
+                'Expected permission error message.'
+            );
+        }
+        Test.stopTest();
     }
 
     private static Id ensureSource() {
@@ -73,7 +110,7 @@ private class NZCDataEntryApprovalRoutingServiceTest {
             Username = aliasSeed + '.' + System.now().getTime() + '@example.test',
             LastName = 'Approver',
             Alias = aliasSeed.left(8),
-            Email = aliasSeed + '@example.test',
+            Email = aliasSeed + '@sandisk.com',
             TimeZoneSidKey = 'America/Chicago',
             LocaleSidKey = 'en_US',
             EmailEncodingKey = 'UTF-8',

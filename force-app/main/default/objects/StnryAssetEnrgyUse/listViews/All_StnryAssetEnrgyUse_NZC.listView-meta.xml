@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListView xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>All_StnryAssetEnrgyUse_NZC</fullName>
+    <columns>Name</columns>
+    <columns>Approval_Status__c</columns>
+    <columns>FuelType</columns>
+    <columns>FuelConsumption</columns>
+    <columns>FuelConsumptionUnit</columns>
+    <columns>StartDate</columns>
+    <columns>EndDate</columns>
+    <filterScope>Everything</filterScope>
+    <label>All Stationary Asset Energy Use (NZC)</label>
+</ListView>

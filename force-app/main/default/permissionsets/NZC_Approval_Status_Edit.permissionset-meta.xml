@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Edit access to Approval Status field on Stationary Asset Energy Use (for approvers/admins).</description>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>StnryAssetEnrgyUse.Approval_Status__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>NZC Approval Status Edit</label>
+</PermissionSet>

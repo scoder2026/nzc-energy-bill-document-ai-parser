@@ -1,10 +1,20 @@
 public with sharing class NZCDataEntryApprovalRoutingService {
     private static final String APPROVAL_PROCESS_DEVELOPER_NAME = 'NZC_Sustainability_Approvals';
     private static final String APPROVER_PROFILE_NAME = 'NZC Data Approvers';
+    private static final String SUPERUSER_PROFILE_NAME = 'System Administrator';
     private static final String APPROVER_QUEUE_DEVELOPER_NAME = 'NZC_Data_Entry_Approvers';
     private static final String EMAIL_SUBJECT = 'NZC Data Entry Approval Request';
+    private static final Decimal APPROVAL_EMAIL_THRESHOLD = 400000;
+    private static Boolean isRunning = false;
+    private static Boolean isSyncingStatus = false;
+    @TestVisible private static Boolean bypassApprovalStatusEditPermission = false;
 
     public static void handleAfter(List<StnryAssetEnrgyUse> newRecords, Map<Id, StnryAssetEnrgyUse> oldMap) {
+        if (isRunning || isSyncingStatus) {
+            return;
+        }
+        syncApprovalStatusFromProcess(newRecords);
+
         List<Id> eligibleRecordIds = getEligibleRecordIds(newRecords, oldMap);
         if (eligibleRecordIds.isEmpty()) {
             return;
@@ -14,9 +24,14 @@ public with sharing class NZCDataEntryApprovalRoutingService {
     }
 
     public static void submitRecordsForApproval(List<Id> recordIds, String comments) {
+        if (isRunning) {
+            return;
+        }
         if (recordIds == null || recordIds.isEmpty()) {
             return;
         }
+        isRunning = true;
+        try {
 
         List<Id> candidates = new List<Id>();
         for (Id recordId : recordIds) {
@@ -28,12 +43,19 @@ public with sharing class NZCDataEntryApprovalRoutingService {
             return;
         }
 
+        Map<Id, StnryAssetEnrgyUse> recordsById = new Map<Id, StnryAssetEnrgyUse>([
+            SELECT Id, FuelConsumption, FuelConsumptionInKwh
+            FROM StnryAssetEnrgyUse
+            WHERE Id IN :candidates
+        ]);
+
         Map<Id, Integer> openWorkloadByApprover = getOpenWorkloadByApprover();
         List<User> approvers = getActiveApprovers();
         if (approvers.isEmpty()) {
             return;
         }
 
+        List<StnryAssetEnrgyUse> statusUpdates = new List<StnryAssetEnrgyUse>();
         for (Id recordId : candidates) {
             Id nextApproverId = chooseNextApprover(approvers, openWorkloadByApprover);
             if (nextApproverId == null) {
@@ -53,10 +75,49 @@ public with sharing class NZCDataEntryApprovalRoutingService {
                         nextApproverId,
                         (openWorkloadByApprover.containsKey(nextApproverId) ? openWorkloadByApprover.get(nextApproverId) : 0) + 1
                     );
-                    sendApprovalEmail(recordId, nextApproverId);
+                    statusUpdates.add(new StnryAssetEnrgyUse(
+                        Id = recordId,
+                        Approval_Status__c = 'Pending'
+                    ));
+                    if (shouldSendApprovalEmail(recordsById.get(recordId))) {
+                        sendApprovalEmail(recordId, nextApproverId);
+                    }
                 }
             } catch (Exception ex) {
                 // Non-blocking by design so data entry still succeeds if approval submit fails.
+            }
+        }
+        if (!statusUpdates.isEmpty()) {
+            Database.update(statusUpdates, false);
+        }
+        } finally {
+            isRunning = false;
+        }
+    }
+
+    public static void validateApprovalStatusEditPermission(
+        List<StnryAssetEnrgyUse> newRecords,
+        Map<Id, StnryAssetEnrgyUse> oldMap
+    ) {
+        if (bypassApprovalStatusEditPermission || isSyncingStatus) {
+            return;
+        }
+        if (newRecords == null || oldMap == null || oldMap.isEmpty()) {
+            return;
+        }
+        if (isPrivilegedApprovalStatusEditor()) {
+            return;
+        }
+
+        for (StnryAssetEnrgyUse rec : newRecords) {
+            if (rec == null || rec.Id == null || !oldMap.containsKey(rec.Id)) {
+                continue;
+            }
+            StnryAssetEnrgyUse oldRec = oldMap.get(rec.Id);
+            if (rec.Approval_Status__c != oldRec.Approval_Status__c) {
+                rec.Approval_Status__c.addError(
+                    'Only NZC Data Approvers or System Administrators can edit Approval Status.'
+                );
             }
         }
     }
@@ -116,9 +177,6 @@ public with sharing class NZCDataEntryApprovalRoutingService {
             if (!isApprovalCandidate(rec)) {
                 continue;
             }
-            if (oldMap != null && oldMap.containsKey(rec.Id) && isApprovalCandidate(oldMap.get(rec.Id))) {
-                continue;
-            }
             candidateIds.add(rec.Id);
         }
 
@@ -131,7 +189,7 @@ public with sharing class NZCDataEntryApprovalRoutingService {
             SELECT Id, TargetObjectId
             FROM ProcessInstance
             WHERE TargetObjectId IN :candidateIds
-              AND Status IN ('Pending', 'Started')
+              AND Status IN ('Pending', 'Started', 'Approved', 'Rejected', 'Removed')
         ]) {
             alreadySubmittedIds.add(pi.TargetObjectId);
         }
@@ -147,9 +205,99 @@ public with sharing class NZCDataEntryApprovalRoutingService {
 
     @TestVisible
     private static Boolean isApprovalCandidate(StnryAssetEnrgyUse rec) {
-        return rec != null
-            && rec.Name != null
-            && rec.Name.startsWith('NZC Approval - ');
+        return rec != null;
+    }
+
+    @TestVisible
+    private static Boolean shouldSendApprovalEmail(StnryAssetEnrgyUse rec) {
+        if (rec == null) {
+            return false;
+        }
+        return (rec.FuelConsumption != null && rec.FuelConsumption > APPROVAL_EMAIL_THRESHOLD)
+            || (rec.FuelConsumptionInKwh != null && rec.FuelConsumptionInKwh > APPROVAL_EMAIL_THRESHOLD);
+    }
+
+    private static Boolean isPrivilegedApprovalStatusEditor() {
+        User runningUser = [
+            SELECT Id, Profile.Name
+            FROM User
+            WHERE Id = :UserInfo.getUserId()
+            LIMIT 1
+        ];
+        return runningUser.Profile != null
+            && (runningUser.Profile.Name == APPROVER_PROFILE_NAME
+                || runningUser.Profile.Name == SUPERUSER_PROFILE_NAME);
+    }
+
+    private static void syncApprovalStatusFromProcess(List<StnryAssetEnrgyUse> newRecords) {
+        if (newRecords == null || newRecords.isEmpty()) {
+            return;
+        }
+
+        Set<Id> recordIds = new Set<Id>();
+        Map<Id, String> currentById = new Map<Id, String>();
+        for (StnryAssetEnrgyUse rec : newRecords) {
+            if (rec != null && rec.Id != null) {
+                recordIds.add(rec.Id);
+                currentById.put(rec.Id, rec.Approval_Status__c);
+            }
+        }
+        if (recordIds.isEmpty()) {
+            return;
+        }
+
+        Map<Id, String> latestProcessStatusByRecordId = new Map<Id, String>();
+        for (ProcessInstance pi : [
+            SELECT TargetObjectId, Status
+            FROM ProcessInstance
+            WHERE TargetObjectId IN :recordIds
+              AND Status IN ('Pending', 'Started', 'Approved', 'Rejected', 'Removed')
+            ORDER BY CreatedDate DESC
+        ]) {
+            if (!latestProcessStatusByRecordId.containsKey(pi.TargetObjectId)) {
+                latestProcessStatusByRecordId.put(pi.TargetObjectId, pi.Status);
+            }
+        }
+
+        List<StnryAssetEnrgyUse> updates = new List<StnryAssetEnrgyUse>();
+        for (Id recordId : latestProcessStatusByRecordId.keySet()) {
+            String mappedStatus = mapProcessStatusToApprovalStatus(latestProcessStatusByRecordId.get(recordId));
+            if (String.isBlank(mappedStatus)) {
+                continue;
+            }
+            if (mappedStatus != currentById.get(recordId)) {
+                updates.add(new StnryAssetEnrgyUse(
+                    Id = recordId,
+                    Approval_Status__c = mappedStatus
+                ));
+            }
+        }
+
+        if (!updates.isEmpty()) {
+            isSyncingStatus = true;
+            try {
+                Database.update(updates, false);
+            } finally {
+                isSyncingStatus = false;
+            }
+        }
+    }
+
+    @TestVisible
+    private static String mapProcessStatusToApprovalStatus(String processStatus) {
+        if (processStatus == 'Pending' || processStatus == 'Started') {
+            return 'Pending';
+        }
+        if (processStatus == 'Approved') {
+            return 'Approved';
+        }
+        if (processStatus == 'Rejected') {
+            return 'Rejected';
+        }
+        if (processStatus == 'Removed') {
+            return 'Not Submitted';
+        }
+        return null;
     }
 
     @TestVisible

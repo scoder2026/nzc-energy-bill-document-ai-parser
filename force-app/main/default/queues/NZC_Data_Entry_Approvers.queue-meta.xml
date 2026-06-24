@@ -3,5 +3,7 @@
     <description>Queue for NZC data entry approvals.</description>
     <name>NZC Data Entry Approvers</name>
     <queueMembers>NZC_Data_Approvers</queueMembers>
-    <queueSobject>StnryAssetEnrgyUse</queueSobject>
+    <queueSobject>
+        <sobjectType>StnryAssetEnrgyUse</sobjectType>
+    </queueSobject>
 </Queue>
