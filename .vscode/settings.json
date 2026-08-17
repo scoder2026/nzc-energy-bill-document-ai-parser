@@ -3,7 +3,11 @@
     "**/node_modules": true,
     "**/bower_components": true,
     "**/.sf": true,
-    "**/.sfdx": true
+    "**/.sfdx": true,
+    "**/.cursor-tmp": true
+  },
+  "files.exclude": {
+    "**/.cursor-tmp": true
   },
   "xml.preferences.showSchemaDocumentationType": "none"
 }

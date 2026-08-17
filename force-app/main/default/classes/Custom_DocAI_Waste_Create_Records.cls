@@ -3,36 +3,61 @@ public with sharing class Custom_DocAI_Waste_Create_Records {
     public static List<Results> execute(List<Requests> requestList) {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
-            List<GeneratedWaste> recordsToInsert = Custom_DocAI_Waste_Parse.parseWasteRecords(request.inputJsonString);
-            String sourceSiteName = getSourceSiteName(request.stationaryAssetSourceId);
-            Integer sequence = 1;
-            for (GeneratedWaste wasteRecord : recordsToInsert) {
-                if (request.stationaryAssetSourceId != null) {
-                    wasteRecord.StnryAssetEnvrSrcId = request.stationaryAssetSourceId;
-                }
-                wasteRecord.Name = buildRecordName(wasteRecord, sourceSiteName, sequence);
-                sequence++;
-            }
-
-            if (!recordsToInsert.isEmpty()) {
-                insert recordsToInsert;
-                if (request.contentDocumentId != null) {
-                    List<ContentDocumentLink> linksToInsert = new List<ContentDocumentLink>();
-                    for (GeneratedWaste insertedRecord : recordsToInsert) {
-                        linksToInsert.add(new ContentDocumentLink(
-                            ContentDocumentId = request.contentDocumentId,
-                            LinkedEntityId = insertedRecord.Id,
-                            ShareType = 'V',
-                            Visibility = 'AllUsers'
-                        ));
-                    }
-                    insert linksToInsert;
-                }
-            }
-
             Results result = new Results();
-            result.createdCount = recordsToInsert.size();
-            result.firstCreatedRecordId = recordsToInsert.isEmpty() ? null : recordsToInsert[0].Id;
+            try {
+                List<GeneratedWaste> recordsToInsert = Custom_DocAI_Waste_Parse.parseWasteRecords(request.inputJsonString);
+                String sourceSiteName = getSourceSiteName(request.stationaryAssetSourceId);
+                Integer sequence = 1;
+                for (GeneratedWaste wasteRecord : recordsToInsert) {
+                    if (request.stationaryAssetSourceId != null) {
+                        wasteRecord.StnryAssetEnvrSrcId = request.stationaryAssetSourceId;
+                    }
+                    wasteRecord.Name = buildRecordName(wasteRecord, sourceSiteName, sequence);
+                    sequence++;
+                }
+
+                List<Id> createdRecordIds = new List<Id>();
+                List<String> insertErrors = new List<String>();
+                if (!recordsToInsert.isEmpty()) {
+                    Database.SaveResult[] insertResults = Database.insert(recordsToInsert, false);
+                    for (Integer i = 0; i < insertResults.size(); i++) {
+                        if (insertResults[i].isSuccess()) {
+                            createdRecordIds.add(insertResults[i].getId());
+                        } else if (insertResults[i].getErrors() != null && !insertResults[i].getErrors().isEmpty()) {
+                            insertErrors.add('Row ' + String.valueOf(i + 1) + ': ' + insertResults[i].getErrors()[0].getMessage());
+                        }
+                    }
+
+                    if (request.contentDocumentId != null && !createdRecordIds.isEmpty()) {
+                        List<ContentDocumentLink> linksToInsert = new List<ContentDocumentLink>();
+                        for (Id createdRecordId : createdRecordIds) {
+                            linksToInsert.add(new ContentDocumentLink(
+                                ContentDocumentId = request.contentDocumentId,
+                                LinkedEntityId = createdRecordId,
+                                ShareType = 'V',
+                                Visibility = 'AllUsers'
+                            ));
+                        }
+                        Database.SaveResult[] linkResults = Database.insert(linksToInsert, false);
+                        for (Database.SaveResult linkResult : linkResults) {
+                            if (!linkResult.isSuccess() && linkResult.getErrors() != null && !linkResult.getErrors().isEmpty()) {
+                                insertErrors.add('File link: ' + linkResult.getErrors()[0].getMessage());
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                result.createdCount = createdRecordIds.size();
+                result.firstCreatedRecordId = createdRecordIds.isEmpty() ? null : createdRecordIds[0];
+                if (!insertErrors.isEmpty()) {
+                    result.errorMessage = String.join(insertErrors, '\n');
+                }
+            } catch (Exception ex) {
+                result.createdCount = 0;
+                result.firstCreatedRecordId = null;
+                result.errorMessage = ex.getMessage();
+            }
             results.add(result);
         }
         return results;
@@ -80,5 +105,8 @@ public with sharing class Custom_DocAI_Waste_Create_Records {
 
         @InvocableVariable(label='First Created Record Id')
         public Id firstCreatedRecordId;
+
+        @InvocableVariable(label='Error Message')
+        public String errorMessage;
     }
 }

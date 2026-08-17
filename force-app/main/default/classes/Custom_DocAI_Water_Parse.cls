@@ -34,7 +34,8 @@ public with sharing class Custom_DocAI_Water_Parse {
             }
         } else {
             for (Map<String, Object> lineItemMap : lineItemMaps) {
-                SObject parent = buildParentRecord(lineItemMap);
+                Map<String, Object> mergedLineMap = mergeLineItemWithRoot(docMap, lineItemMap);
+                SObject parent = buildParentRecord(mergedLineMap);
                 if (parent != null) {
                     parsedItems.add(parent);
                 }
@@ -117,18 +118,21 @@ public with sharing class Custom_DocAI_Water_Parse {
         putNumber(parentRecord, describeFields, docMap, 'Water Quantity');
         putDateWithFallback(parentRecord, describeFields, docMap, new List<String>{ 'Water Record Start Date', 'Start Date', 'StartDate' }, 'StartDate');
         putSupplier(parentRecord, describeFields, docMap, 'Water Supplier');
-        putPicklist(
+        Map<String, String> activityTypeSynonyms = new Map<String, String>{
+            'withdrawal' => 'Withdrawal',
+            'discharge' => 'Discharge',
+            'consumption' => 'Consumption',
+            'recycled' => 'Recycled'
+        };
+        putPicklistWithFallbackKeys(
             parentRecord,
             describeFields,
             docMap,
-            'Water Activity Type',
-            new Map<String, String>{
-                'withdrawal' => 'Withdrawal',
-                'discharge' => 'Discharge',
-                'consumption' => 'Consumption',
-                'recycled' => 'Recycled'
-            }
+            new List<String>{ 'Water Activity Type', 'Activity Type', 'ActivityType' },
+            'ActivityType',
+            activityTypeSynonyms
         );
+        ensureRequiredActivityType(parentRecord, describeFields, docMap);
         putPicklist(
             parentRecord,
             describeFields,
@@ -245,6 +249,98 @@ public with sharing class Custom_DocAI_Water_Parse {
         if (resolvedValue != null) {
             parentRecord.put(fieldApi, resolvedValue);
         }
+    }
+
+    private static void putPicklistWithFallbackKeys(
+        SObject parentRecord,
+        Map<String, Schema.SObjectField> describeFields,
+        Map<String, Object> docMap,
+        List<String> keyNames,
+        String targetFieldApi,
+        Map<String, String> synonyms
+    ) {
+        if (!describeFields.containsKey(targetFieldApi) || keyNames == null || keyNames.isEmpty()) {
+            return;
+        }
+        for (String keyName : keyNames) {
+            String rawValue = getStringValue(docMap, keyName);
+            String resolvedValue = resolvePicklistValue(describeFields, targetFieldApi, rawValue, synonyms);
+            if (resolvedValue != null) {
+                parentRecord.put(targetFieldApi, resolvedValue);
+                return;
+            }
+        }
+    }
+
+    /**
+     * ActivityType is required on StnryAssetWaterActvty. Some OCR payloads
+     * provide non-standard labels/values (for example "water consumption" or
+     * "activity: discharge"). Derive a valid value heuristically, then apply
+     * a conservative default to avoid hard DML failures in Flow.
+     */
+    private static void ensureRequiredActivityType(
+        SObject parentRecord,
+        Map<String, Schema.SObjectField> describeFields,
+        Map<String, Object> docMap
+    ) {
+        if (!describeFields.containsKey('ActivityType')) {
+            return;
+        }
+        if (!String.isBlank((String) parentRecord.get('ActivityType'))) {
+            return;
+        }
+
+        String inferred = inferActivityTypeFromText(docMap);
+        if (!String.isBlank(inferred)) {
+            parentRecord.put('ActivityType', inferred);
+            return;
+        }
+
+        // Final fallback to keep the flow from failing on required field.
+        parentRecord.put('ActivityType', 'Consumption');
+    }
+
+    @TestVisible
+    private static String inferActivityTypeFromText(Map<String, Object> docMap) {
+        if (docMap == null || docMap.isEmpty()) {
+            return null;
+        }
+        List<String> candidateKeys = new List<String>{
+            'Water Activity Type',
+            'Activity Type',
+            'ActivityType',
+            'Activity',
+            'Type'
+        };
+        for (String keyName : candidateKeys) {
+            String raw = getStringValue(docMap, keyName);
+            String inferred = inferActivityTypeFromString(raw);
+            if (!String.isBlank(inferred)) {
+                return inferred;
+            }
+        }
+        return null;
+    }
+
+    @TestVisible
+    private static String inferActivityTypeFromString(String rawValue) {
+        if (String.isBlank(rawValue)) {
+            return null;
+        }
+        String normalized = rawValue.toLowerCase();
+        if (normalized.contains('withdraw')) {
+            return 'Withdrawal';
+        }
+        if (normalized.contains('discharg')) {
+            return 'Discharge';
+        }
+        if (normalized.contains('consump') || normalized.contains('use')) {
+            return 'Consumption';
+        }
+        if (normalized.contains('recycl') || normalized.contains('reuse')) {
+            return 'Recycled';
+        }
+        return null;
     }
 
     private static void putSupplier(
@@ -411,6 +507,26 @@ public with sharing class Custom_DocAI_Water_Parse {
             }
         }
         return new List<Map<String, Object>>();
+    }
+
+    /**
+     * Doc AI often emits shared/header fields at the document root and only
+     * variable values in each line item. Merge root values first, then allow
+     * line-item values to override so each generated record is complete.
+     */
+    @TestVisible
+    private static Map<String, Object> mergeLineItemWithRoot(
+        Map<String, Object> rootDocMap,
+        Map<String, Object> lineItemMap
+    ) {
+        Map<String, Object> merged = new Map<String, Object>();
+        if (rootDocMap != null) {
+            merged.putAll(rootDocMap);
+        }
+        if (lineItemMap != null) {
+            merged.putAll(lineItemMap);
+        }
+        return merged;
     }
 
     @TestVisible

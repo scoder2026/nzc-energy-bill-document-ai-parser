@@ -3,36 +3,59 @@ public with sharing class Custom_DocAI_Water_Create_Records {
     public static List<Results> execute(List<Requests> requestList) {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
-            List<SObject> recordsToInsert = Custom_DocAI_Water_Parse.parseWaterRecords(request.inputJsonString);
-            String sourceSiteName = getSourceSiteName(request.stationaryAssetSourceId);
-            Integer sequence = 1;
-            for (SObject waterRecord : recordsToInsert) {
-                if (request.stationaryAssetSourceId != null) {
-                    waterRecord.put('StnryAssetEnvrSrcId', request.stationaryAssetSourceId);
-                }
-                waterRecord.put('Name', buildRecordName(waterRecord, sourceSiteName, sequence));
-                sequence++;
-            }
-
-            if (!recordsToInsert.isEmpty()) {
-                insert recordsToInsert;
-                if (request.contentDocumentId != null) {
-                    List<ContentDocumentLink> linksToInsert = new List<ContentDocumentLink>();
-                    for (SObject insertedRecord : recordsToInsert) {
-                        linksToInsert.add(new ContentDocumentLink(
-                            ContentDocumentId = request.contentDocumentId,
-                            LinkedEntityId = (Id) insertedRecord.get('Id'),
-                            ShareType = 'V',
-                            Visibility = 'AllUsers'
-                        ));
-                    }
-                    insert linksToInsert;
-                }
-            }
-
             Results result = new Results();
-            result.createdCount = recordsToInsert.size();
-            result.firstCreatedRecordId = recordsToInsert.isEmpty() ? null : (Id) recordsToInsert[0].get('Id');
+            try {
+                List<SObject> recordsToInsert = Custom_DocAI_Water_Parse.parseWaterRecords(request.inputJsonString);
+                String sourceSiteName = getSourceSiteName(request.stationaryAssetSourceId);
+                Integer sequence = 1;
+                for (SObject waterRecord : recordsToInsert) {
+                    if (request.stationaryAssetSourceId != null) {
+                        waterRecord.put('StnryAssetEnvrSrcId', request.stationaryAssetSourceId);
+                    }
+                    waterRecord.put('Name', buildRecordName(waterRecord, sourceSiteName, sequence));
+                    sequence++;
+                }
+
+                List<Id> createdRecordIds = new List<Id>();
+                if (!recordsToInsert.isEmpty()) {
+                    Database.SaveResult[] insertResults = Database.insert(recordsToInsert, false);
+                    for (Integer i = 0; i < insertResults.size(); i++) {
+                        if (insertResults[i].isSuccess()) {
+                            createdRecordIds.add(insertResults[i].getId());
+                        } else if (String.isBlank(result.errorMessage) && insertResults[i].getErrors() != null && !insertResults[i].getErrors().isEmpty()) {
+                            result.errorMessage = insertResults[i].getErrors()[0].getMessage();
+                        }
+                    }
+
+                    if (request.contentDocumentId != null && !createdRecordIds.isEmpty()) {
+                        List<ContentDocumentLink> linksToInsert = new List<ContentDocumentLink>();
+                        for (Id createdRecordId : createdRecordIds) {
+                            linksToInsert.add(new ContentDocumentLink(
+                                ContentDocumentId = request.contentDocumentId,
+                                LinkedEntityId = createdRecordId,
+                                ShareType = 'V',
+                                Visibility = 'AllUsers'
+                            ));
+                        }
+                        Database.SaveResult[] linkResults = Database.insert(linksToInsert, false);
+                        if (String.isBlank(result.errorMessage)) {
+                            for (Database.SaveResult linkResult : linkResults) {
+                                if (!linkResult.isSuccess() && linkResult.getErrors() != null && !linkResult.getErrors().isEmpty()) {
+                                    result.errorMessage = linkResult.getErrors()[0].getMessage();
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                result.createdCount = createdRecordIds.size();
+                result.firstCreatedRecordId = createdRecordIds.isEmpty() ? null : createdRecordIds[0];
+            } catch (Exception ex) {
+                result.createdCount = 0;
+                result.firstCreatedRecordId = null;
+                result.errorMessage = ex.getMessage();
+            }
             results.add(result);
         }
         return results;
@@ -84,5 +107,8 @@ public with sharing class Custom_DocAI_Water_Create_Records {
 
         @InvocableVariable(label='First Created Record Id')
         public Id firstCreatedRecordId;
+
+        @InvocableVariable(label='Error Message')
+        public String errorMessage;
     }
 }

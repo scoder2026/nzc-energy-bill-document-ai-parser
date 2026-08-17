@@ -4,59 +4,86 @@ public with sharing class Custom_DocAI_Energy_Review_Summary {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
             List<StnryAssetEnrgyUse> lineItems = Custom_DocAI_EB_Parse.parseEnergyRecords(request.inputJsonString);
-            Decimal previousFuelConsumption = getMostRecentFuelConsumption(request.stationaryAssetSourceId);
+            Map<String, Decimal> previousByComparisonKey = getMostRecentFuelConsumptionByComparisonKey(
+                request.stationaryAssetSourceId
+            );
 
             Results result = new Results();
             result.lineItemCount = lineItems.size();
             result.reviewSummary = buildReviewSummary(lineItems);
-            result.hasQuantityWarning = hasQuantityWarning(lineItems, previousFuelConsumption);
-            result.warningMessage = buildWarningMessage(lineItems, previousFuelConsumption);
-            result.previousFuelConsumption = previousFuelConsumption;
+            result.hasQuantityWarning = hasQuantityWarning(lineItems, previousByComparisonKey);
+            result.warningMessage = buildWarningMessage(lineItems, previousByComparisonKey);
+            result.previousFuelConsumption = getFirstComparablePreviousFuelConsumption(lineItems, previousByComparisonKey);
             results.add(result);
         }
         return results;
     }
 
-    private static Decimal getMostRecentFuelConsumption(Id stationaryAssetSourceId) {
+    private static Map<String, Decimal> getMostRecentFuelConsumptionByComparisonKey(Id stationaryAssetSourceId) {
+        Map<String, Decimal> previousByKey = new Map<String, Decimal>();
         if (stationaryAssetSourceId == null) {
-            return null;
+            return previousByKey;
         }
         List<StnryAssetEnrgyUse> previous = [
-            SELECT FuelConsumption
+            SELECT FuelConsumption, FuelType, FuelConsumptionUnit
             FROM StnryAssetEnrgyUse
             WHERE StnryAssetEnvrSrcId = :stationaryAssetSourceId
             ORDER BY StartDate DESC
-            LIMIT 1
+            LIMIT 200
         ];
-        return previous.isEmpty() ? null : previous[0].FuelConsumption;
+        for (StnryAssetEnrgyUse prior : previous) {
+            String key = buildComparisonKey(prior);
+            if (!String.isBlank(key)
+                && prior.FuelConsumption != null
+                && !previousByKey.containsKey(key)
+            ) {
+                previousByKey.put(key, prior.FuelConsumption);
+            }
+        }
+        return previousByKey;
     }
 
-    private static Boolean hasQuantityWarning(List<StnryAssetEnrgyUse> lineItems, Decimal previousFuelConsumption) {
-        if (previousFuelConsumption == null || previousFuelConsumption <= 0) {
-            return false;
-        }
-        Decimal threshold = previousFuelConsumption * Decimal.valueOf('1.1');
+    private static Boolean hasQuantityWarning(
+        List<StnryAssetEnrgyUse> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
         for (StnryAssetEnrgyUse item : lineItems) {
-            if (item.FuelConsumption != null && item.FuelConsumption > threshold) {
+            Decimal previousFuelConsumption = getComparablePreviousFuelConsumption(item, previousByComparisonKey);
+            if (previousFuelConsumption == null || previousFuelConsumption <= 0 || item.FuelConsumption == null) {
+                continue;
+            }
+            Decimal threshold = previousFuelConsumption * Decimal.valueOf('1.2');
+            if (item.FuelConsumption > threshold) {
                 return true;
             }
         }
         return false;
     }
 
-    private static String buildWarningMessage(List<StnryAssetEnrgyUse> lineItems, Decimal previousFuelConsumption) {
-        if (previousFuelConsumption == null || previousFuelConsumption <= 0) {
-            return '';
-        }
-        Decimal threshold = previousFuelConsumption * Decimal.valueOf('1.1');
+    private static String buildWarningMessage(
+        List<StnryAssetEnrgyUse> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
         List<String> warningLines = new List<String>();
         Integer rowIndex = 1;
         for (StnryAssetEnrgyUse item : lineItems) {
-            if (item.FuelConsumption != null && item.FuelConsumption > threshold) {
+            Decimal previousFuelConsumption = getComparablePreviousFuelConsumption(item, previousByComparisonKey);
+            if (previousFuelConsumption != null
+                && previousFuelConsumption > 0
+                && item.FuelConsumption != null
+            ) {
+                Decimal threshold = previousFuelConsumption * Decimal.valueOf('1.2');
+                if (item.FuelConsumption <= threshold) {
+                    rowIndex++;
+                    continue;
+                }
                 warningLines.add(
                     'Row ' + rowIndex + ': fuel consumption '
                     + String.valueOf(item.FuelConsumption)
-                    + ' exceeds 10% threshold (' + String.valueOf(threshold) + ')'
+                    + ' exceeds 20% threshold (' + String.valueOf(threshold) + ')'
+                    + ' based on prior ' + nullSafe(item.FuelType) + ' '
+                    + nullSafe(item.FuelConsumptionUnit) + ' entry ('
+                    + String.valueOf(previousFuelConsumption) + ')'
                 );
             }
             rowIndex++;
@@ -84,6 +111,55 @@ public with sharing class Custom_DocAI_Energy_Review_Summary {
 
     private static String nullSafe(Object value) {
         return value == null ? '' : String.valueOf(value);
+    }
+
+    private static String buildComparisonKey(StnryAssetEnrgyUse record) {
+        if (record == null) {
+            return null;
+        }
+        String fuelType = normalizeToken(record.FuelType);
+        String fuelUnit = normalizeToken(record.FuelConsumptionUnit);
+        if (String.isBlank(fuelType) || String.isBlank(fuelUnit)) {
+            return null;
+        }
+        return fuelType + '|' + fuelUnit;
+    }
+
+    private static Decimal getComparablePreviousFuelConsumption(
+        StnryAssetEnrgyUse item,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
+        if (item == null || previousByComparisonKey == null || previousByComparisonKey.isEmpty()) {
+            return null;
+        }
+        String key = buildComparisonKey(item);
+        if (String.isBlank(key) || !previousByComparisonKey.containsKey(key)) {
+            return null;
+        }
+        return previousByComparisonKey.get(key);
+    }
+
+    private static Decimal getFirstComparablePreviousFuelConsumption(
+        List<StnryAssetEnrgyUse> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
+        if (lineItems == null || lineItems.isEmpty()) {
+            return null;
+        }
+        for (StnryAssetEnrgyUse item : lineItems) {
+            Decimal previousFuelConsumption = getComparablePreviousFuelConsumption(item, previousByComparisonKey);
+            if (previousFuelConsumption != null) {
+                return previousFuelConsumption;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeToken(String value) {
+        if (String.isBlank(value)) {
+            return null;
+        }
+        return value.trim().toLowerCase();
     }
 
     public class Requests {

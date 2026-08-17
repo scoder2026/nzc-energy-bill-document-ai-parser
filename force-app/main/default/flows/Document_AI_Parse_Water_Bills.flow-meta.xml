@@ -10,6 +10,9 @@
         <connector>
             <targetReference>Check_Result</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Error_Display</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>contentDocumentId</name>
@@ -38,6 +41,9 @@
         <connector>
             <targetReference>Check_Result2</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorElectricity</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>contentDocumentId</name>
@@ -67,6 +73,9 @@
         <connector>
             <targetReference>Check_Result3</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorWaste</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>contentDocumentId</name>
@@ -96,6 +105,9 @@
         <connector>
             <targetReference>ExtractedEnergyResult</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorElectricity</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -125,6 +137,9 @@
         <connector>
             <targetReference>ExtractedWasteResult</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorWaste</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -154,6 +169,9 @@
         <connector>
             <targetReference>Success_Energy</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorElectricity</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -190,6 +208,9 @@
         <connector>
             <targetReference>Success_Waste</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>ParsingErrorWaste</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -226,6 +247,9 @@
         <connector>
             <targetReference>Success_Water</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Error_Display</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -262,6 +286,9 @@
         <connector>
             <targetReference>ExtractedResults</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Error_Display</targetReference>
+        </faultConnector>
         <flowTransactionModel>Automatic</flowTransactionModel>
         <inputParameters>
             <name>inputJsonString</name>
@@ -309,9 +336,7 @@
     </choices>
     <customProperties>
         <name>ScreenProgressIndicator</name>
-        <value>
-            <stringValue>{&quot;location&quot;:&quot;top&quot;,&quot;type&quot;:&quot;simple&quot;}</stringValue>
-        </value>
+        <value>{&quot;location&quot;:&quot;top&quot;,&quot;type&quot;:&quot;simple&quot;}</value>
     </customProperties>
     <decisions>
         <name>Check_Result</name>
@@ -515,24 +540,21 @@
         <nextValueConnector>
             <targetReference>Determine_Bill_Type</targetReference>
         </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>No_File_Selected_Error</targetReference>
+        </noMoreValuesConnector>
     </loops>
     <processMetadataValues>
         <name>BuilderType</name>
-        <value>
-            <stringValue>LightningFlowBuilder</stringValue>
-        </value>
+        <value>LightningFlowBuilder</value>
     </processMetadataValues>
     <processMetadataValues>
         <name>CanvasMode</name>
-        <value>
-            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
-        </value>
+        <value>AUTO_LAYOUT_CANVAS</value>
     </processMetadataValues>
     <processMetadataValues>
         <name>OriginBuilderType</name>
-        <value>
-            <stringValue>LightningFlowBuilder</stringValue>
-        </value>
+        <value>LightningFlowBuilder</value>
     </processMetadataValues>
     <processType>Flow</processType>
     <recordLookups>
@@ -544,6 +566,9 @@
         <connector>
             <targetReference>Get_First_Element</targetReference>
         </connector>
+        <faultConnector>
+            <targetReference>Error_Display</targetReference>
+        </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
             <field>Id</field>
@@ -647,7 +672,7 @@
         </fields>
         <fields>
             <name>Energy_Quantity_Confirmation_Warning</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed fuel quantities are more than 10% higher than the most recent entry ({!Build_Energy_Review_Summary.previousFuelConsumption}). Click &lt;em&gt;Approve and Create Record Entry&lt;/em&gt; only if you still want to continue.&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Energy_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed fuel quantities are more than 20% higher than the most recent matching entry (same Fuel Type and Unit). Click &lt;em&gt;Approve and Create Record Entry&lt;/em&gt; only if you still want to continue.&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Energy_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -725,7 +750,7 @@
         </fields>
         <fields>
             <name>Water_Quantity_Confirmation_Warning</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 10% higher than the most recent water entry ({!Build_Water_Review_Summary.previousQuantity}).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Water_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 20% higher than the most recent matching water entry (same Activity Type and Unit).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Water_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -790,7 +815,7 @@
         </fields>
         <fields>
             <name>Waste_Quantity_Confirmation_Warning</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 10% higher than the most recent waste entry ({!Build_Waste_Review_Summary.previousQuantity}).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Waste_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(244, 67, 54);&quot;&gt;Warning:&lt;/strong&gt; One or more parsed quantities are more than 20% higher than the most recent matching waste entry (same Waste Type and Unit).&lt;/p&gt;&lt;p style=&quot;white-space: pre-line;&quot;&gt;{!Build_Waste_Review_Summary.warningMessage}&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -840,6 +865,43 @@
         <fields>
             <name>MissingRecordContextMessage</name>
             <fieldText>&lt;p&gt;This flow must be launched from a Stationary Asset Environmental Source record page so the record context is passed in correctly.&lt;/p&gt;&lt;p&gt;Please close this dialog and relaunch the flow from the source record.&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+        </fields>
+        <showFooter>true</showFooter>
+        <showHeader>true</showHeader>
+    </screens>
+    <screens>
+        <name>No_File_Selected_Error</name>
+        <label>No File Selected Error</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <allowBack>false</allowBack>
+        <allowFinish>true</allowFinish>
+        <allowPause>false</allowPause>
+        <fields>
+            <name>NoFileSelectedTitle</name>
+            <fieldText>&lt;p style=&quot;text-align: center;&quot;&gt;&lt;strong style=&quot;color: rgb(244, 67, 54); font-size: 18px;&quot;&gt;No file was selected&lt;/strong&gt;&lt;/p&gt;</fieldText>
+            <fieldType>DisplayText</fieldType>
+            <styleProperties>
+                <verticalAlignment>
+                    <stringValue>top</stringValue>
+                </verticalAlignment>
+                <width>
+                    <stringValue>12</stringValue>
+                </width>
+            </styleProperties>
+        </fields>
+        <fields>
+            <name>NoFileSelectedMessage</name>
+            <fieldText>&lt;p&gt;Please upload one supported file (PDF, JPG, JPEG, or PNG), click &lt;strong&gt;Done&lt;/strong&gt;, then click &lt;strong&gt;Process Bill&lt;/strong&gt;.&lt;/p&gt;&lt;p&gt;If this keeps happening, relaunch the flow from the Stationary Asset Environmental Source record page.&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -937,7 +999,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessEnergyMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Energy records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created count: {!Create_Energy_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Energy_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Energy record&lt;/a&gt;&lt;br/&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Energy records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created count: {!Create_Energy_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Quick actions:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Energy_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open first record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -961,7 +1023,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessWasteMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Waste records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Waste_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Waste_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Waste record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/lightning/cmp/force__dynamicRelatedListViewAll?force__flexipageId=Stationary_Asset_Environmental_Source_Record_Page_Loreto&amp;force__cmpId=lst_dynamicRelatedList9&amp;force__recordId={!recordId}&amp;ws=%2Flightning%2Fr%2FStnryAssetEnvrSrc%2F{!recordId}%2Fview%3F0.promptTestMode%3Dall&amp;uid=1781982099359&quot; target=&quot;_blank&quot;&gt;Review Waste Records&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Waste records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Waste_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;Create error detail: {!Create_Waste_Records_From_DocAI.errorMessage}&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Quick actions:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Waste_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open first record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/lightning/o/GeneratedWaste/list?filterName=NZC_OCR_Inserted_Waste&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open Waste list view&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>
@@ -985,7 +1047,7 @@
         <allowPause>false</allowPause>
         <fields>
             <name>SuccessWaterMessage</name>
-            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Water records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Water_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Water_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_blank&quot;&gt;Open first created Water record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_blank&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
+            <fieldText>&lt;p&gt;&lt;strong style=&quot;color: rgb(34, 139, 34); font-size: 18px;&quot;&gt;Water records created successfully.&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Created records: {!Create_Water_Records_From_DocAI.createdCount}&lt;/p&gt;&lt;p&gt;Create error detail: {!Create_Water_Records_From_DocAI.errorMessage}&lt;/p&gt;&lt;p&gt;&lt;strong&gt;Quick actions:&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Create_Water_Records_From_DocAI.firstCreatedRecordId}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open first record&lt;/a&gt;&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;/{!Get_First_Element}&quot; target=&quot;_self&quot; style=&quot;display: inline-block; margin: 0 8px 8px 0; padding: 8px 12px; color: #4da3ff; text-decoration: underline; font-weight: 600;&quot;&gt;Open uploaded file&lt;/a&gt;&lt;/p&gt;</fieldText>
             <fieldType>DisplayText</fieldType>
             <styleProperties>
                 <verticalAlignment>

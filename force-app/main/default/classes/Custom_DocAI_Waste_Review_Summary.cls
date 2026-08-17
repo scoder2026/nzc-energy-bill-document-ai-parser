@@ -4,59 +4,86 @@ public with sharing class Custom_DocAI_Waste_Review_Summary {
         List<Results> results = new List<Results>();
         for (Requests request : requestList) {
             List<GeneratedWaste> lineItems = Custom_DocAI_Waste_Parse.parseWasteRecords(request.inputJsonString);
-            Decimal previousQuantity = getMostRecentDisposedQuantity(request.stationaryAssetSourceId);
+            Map<String, Decimal> previousByComparisonKey = getMostRecentDisposedQuantityByComparisonKey(
+                request.stationaryAssetSourceId
+            );
 
             Results result = new Results();
             result.lineItemCount = lineItems.size();
             result.reviewSummary = buildReviewSummary(lineItems);
-            result.hasQuantityWarning = hasQuantityWarning(lineItems, previousQuantity);
-            result.warningMessage = buildWarningMessage(lineItems, previousQuantity);
-            result.previousQuantity = previousQuantity;
+            result.hasQuantityWarning = hasQuantityWarning(lineItems, previousByComparisonKey);
+            result.warningMessage = buildWarningMessage(lineItems, previousByComparisonKey);
+            result.previousQuantity = getFirstComparablePreviousQuantity(lineItems, previousByComparisonKey);
             results.add(result);
         }
         return results;
     }
 
-    private static Decimal getMostRecentDisposedQuantity(Id stationaryAssetSourceId) {
+    private static Map<String, Decimal> getMostRecentDisposedQuantityByComparisonKey(Id stationaryAssetSourceId) {
+        Map<String, Decimal> previousByKey = new Map<String, Decimal>();
         if (stationaryAssetSourceId == null) {
-            return null;
+            return previousByKey;
         }
         List<GeneratedWaste> previous = [
-            SELECT DisposedWasteQuantity
+            SELECT DisposedWasteQuantity, WasteType, DisposedWasteQuantityUnit
             FROM GeneratedWaste
             WHERE StnryAssetEnvrSrcId = :stationaryAssetSourceId
             ORDER BY StartDate DESC
-            LIMIT 1
+            LIMIT 200
         ];
-        return previous.isEmpty() ? null : previous[0].DisposedWasteQuantity;
+        for (GeneratedWaste prior : previous) {
+            String key = buildComparisonKey(prior);
+            if (!String.isBlank(key)
+                && prior.DisposedWasteQuantity != null
+                && !previousByKey.containsKey(key)
+            ) {
+                previousByKey.put(key, prior.DisposedWasteQuantity);
+            }
+        }
+        return previousByKey;
     }
 
-    private static Boolean hasQuantityWarning(List<GeneratedWaste> lineItems, Decimal previousQuantity) {
-        if (previousQuantity == null || previousQuantity <= 0) {
-            return false;
-        }
-        Decimal threshold = previousQuantity * Decimal.valueOf('1.1');
+    private static Boolean hasQuantityWarning(
+        List<GeneratedWaste> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
         for (GeneratedWaste item : lineItems) {
-            if (item.DisposedWasteQuantity != null && item.DisposedWasteQuantity > threshold) {
+            Decimal previousQuantity = getComparablePreviousQuantity(item, previousByComparisonKey);
+            if (previousQuantity == null || previousQuantity <= 0 || item.DisposedWasteQuantity == null) {
+                continue;
+            }
+            Decimal threshold = previousQuantity * Decimal.valueOf('1.2');
+            if (item.DisposedWasteQuantity > threshold) {
                 return true;
             }
         }
         return false;
     }
 
-    private static String buildWarningMessage(List<GeneratedWaste> lineItems, Decimal previousQuantity) {
-        if (previousQuantity == null || previousQuantity <= 0) {
-            return '';
-        }
-        Decimal threshold = previousQuantity * Decimal.valueOf('1.1');
+    private static String buildWarningMessage(
+        List<GeneratedWaste> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
         List<String> warningLines = new List<String>();
         Integer rowIndex = 1;
         for (GeneratedWaste item : lineItems) {
-            if (item.DisposedWasteQuantity != null && item.DisposedWasteQuantity > threshold) {
+            Decimal previousQuantity = getComparablePreviousQuantity(item, previousByComparisonKey);
+            if (previousQuantity != null
+                && previousQuantity > 0
+                && item.DisposedWasteQuantity != null
+            ) {
+                Decimal threshold = previousQuantity * Decimal.valueOf('1.2');
+                if (item.DisposedWasteQuantity <= threshold) {
+                    rowIndex++;
+                    continue;
+                }
                 warningLines.add(
                     'Row ' + rowIndex + ': quantity '
                     + String.valueOf(item.DisposedWasteQuantity)
-                    + ' exceeds 10% threshold (' + String.valueOf(threshold) + ')'
+                    + ' exceeds 20% threshold (' + String.valueOf(threshold) + ')'
+                    + ' based on prior ' + nullSafe(item.WasteType) + ' '
+                    + nullSafe(item.DisposedWasteQuantityUnit) + ' entry ('
+                    + String.valueOf(previousQuantity) + ')'
                 );
             }
             rowIndex++;
@@ -85,6 +112,55 @@ public with sharing class Custom_DocAI_Waste_Review_Summary {
 
     private static String nullSafe(Object value) {
         return value == null ? '' : String.valueOf(value);
+    }
+
+    private static String buildComparisonKey(GeneratedWaste record) {
+        if (record == null) {
+            return null;
+        }
+        String wasteType = normalizeToken(record.WasteType);
+        String quantityUnit = normalizeToken(record.DisposedWasteQuantityUnit);
+        if (String.isBlank(wasteType) || String.isBlank(quantityUnit)) {
+            return null;
+        }
+        return wasteType + '|' + quantityUnit;
+    }
+
+    private static Decimal getComparablePreviousQuantity(
+        GeneratedWaste item,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
+        if (item == null || previousByComparisonKey == null || previousByComparisonKey.isEmpty()) {
+            return null;
+        }
+        String key = buildComparisonKey(item);
+        if (String.isBlank(key) || !previousByComparisonKey.containsKey(key)) {
+            return null;
+        }
+        return previousByComparisonKey.get(key);
+    }
+
+    private static Decimal getFirstComparablePreviousQuantity(
+        List<GeneratedWaste> lineItems,
+        Map<String, Decimal> previousByComparisonKey
+    ) {
+        if (lineItems == null || lineItems.isEmpty()) {
+            return null;
+        }
+        for (GeneratedWaste item : lineItems) {
+            Decimal previousQuantity = getComparablePreviousQuantity(item, previousByComparisonKey);
+            if (previousQuantity != null) {
+                return previousQuantity;
+            }
+        }
+        return null;
+    }
+
+    private static String normalizeToken(String value) {
+        if (String.isBlank(value)) {
+            return null;
+        }
+        return value.trim().toLowerCase();
     }
 
     public class Requests {
